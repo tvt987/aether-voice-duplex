@@ -14,6 +14,7 @@ import {
   type SipCodecMode,
 } from "./engines/duplexEngine";
 import { TRANSLATIONS, type Locale } from "./i18n/translations";
+import { matchStudioShortcut } from "./utils/studioMotion";
 
 const AcousticWaveguide3D = lazy(() => import("./components/AcousticWaveguide3D"));
 const LatencyWaterfallSvg = lazy(() => import("./components/LatencyWaterfallSvg"));
@@ -24,6 +25,7 @@ const EdgeMediaRouterPanel = lazy(() => import("./components/EdgeMediaRouterPane
 const SemanticEndpointingPanel = lazy(() => import("./components/SemanticEndpointingPanel"));
 
 type WorkbenchTab = "ARENA" | "NETEQ" | "SLA" | "EDGE" | "EOQ";
+const WORKBENCH_TABS: readonly WorkbenchTab[] = ["ARENA", "NETEQ", "SLA", "EDGE", "EOQ"];
 
 export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>("en");
@@ -59,12 +61,46 @@ export const App: React.FC = () => {
 
   // Interactive 3D & Web Audio State
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("WAVEGUIDE");
+  const [isScenePaused, setIsScenePaused] = useState<boolean>(false);
+  const [cameraResetSeq, setCameraResetSeq] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [bargeInNonce, setBargeInNonce] = useState<number>(0);
   const [audioEnabled, setAudioEnabled] = useState<boolean>(false);
   const [copyFeedback, setCopyFeedback] = useState<string>("");
 
   const synthRef = useRef<DuplexAudioSynthesizer | null>(null);
   const t = TRANSLATIONS[locale];
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const action = matchStudioShortcut(ev, WORKBENCH_TABS.length);
+      if (!action) return;
+      switch (action.type) {
+        case "tab":
+          setActiveTab(WORKBENCH_TABS[action.index]);
+          break;
+        case "togglePlay":
+          ev.preventDefault();
+          setIsScenePaused((prev) => !prev);
+          break;
+        case "resetCamera":
+          setCameraPreset("WAVEGUIDE");
+          setCameraResetSeq((n) => n + 1);
+          break;
+        case "toggleLocale":
+          setLocale((prev) => (prev === "en" ? "vi" : "en"));
+          break;
+        case "toggleShortcuts":
+          setShowShortcuts((prev) => !prev);
+          break;
+        case "closeShortcuts":
+          setShowShortcuts(false);
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -239,22 +275,34 @@ export const App: React.FC = () => {
         <div className="brand-block">
           <div className="brand-top-row">
             <span className="brand-eyebrow">{t.brandEyebrow}</span>
-            <div className="locale-toggle" role="group" aria-label="Language Switcher">
+            <div className="brand-actions-inline">
+              <div className="locale-toggle" role="group" aria-label="Language Switcher">
+                <button
+                  type="button"
+                  className={`locale-btn ${locale === "en" ? "active" : ""}`}
+                  aria-pressed={locale === "en"}
+                  onClick={() => setLocale("en")}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  className={`locale-btn ${locale === "vi" ? "active" : ""}`}
+                  aria-pressed={locale === "vi"}
+                  onClick={() => setLocale("vi")}
+                >
+                  VI
+                </button>
+              </div>
               <button
                 type="button"
-                className={`locale-btn ${locale === "en" ? "active" : ""}`}
-                aria-pressed={locale === "en"}
-                onClick={() => setLocale("en")}
+                className={`shortcut-trigger-btn ${showShortcuts ? "active" : ""}`}
+                aria-expanded={showShortcuts}
+                aria-label={locale === "vi" ? "Phím tắt Studio (?)" : "Studio Keyboard Shortcuts (?)"}
+                title={locale === "vi" ? "Phím tắt (?)" : "Keyboard Shortcuts (?)"}
+                onClick={() => setShowShortcuts((prev) => !prev)}
               >
-                EN
-              </button>
-              <button
-                type="button"
-                className={`locale-btn ${locale === "vi" ? "active" : ""}`}
-                aria-pressed={locale === "vi"}
-                onClick={() => setLocale("vi")}
-              >
-                VI
+                ?
               </button>
             </div>
           </div>
@@ -400,6 +448,14 @@ export const App: React.FC = () => {
                 onCameraPresetChange={setCameraPreset}
                 onFireBargeIn={handleFireBargeIn}
                 t={t}
+                isPaused={isScenePaused}
+                onTogglePause={() => setIsScenePaused((prev) => !prev)}
+                cameraResetSeq={cameraResetSeq}
+                onResetCamera={() => {
+                  setCameraPreset("WAVEGUIDE");
+                  setCameraResetSeq((n) => n + 1);
+                }}
+                locale={locale}
               />
             </Suspense>
 
@@ -618,6 +674,45 @@ export const App: React.FC = () => {
         <span>{t.footerLeft}</span>
         <span>{t.footerRight}</span>
       </footer>
+
+      {showShortcuts && (
+        <aside
+          className="studio-shortcut-pill"
+          role="dialog"
+          aria-label={locale === "vi" ? "Phím tắt Studio" : "Studio Keyboard Shortcuts"}
+        >
+          <div className="shortcut-pill-head">
+            <span className="shortcut-pill-title">
+              {locale === "vi" ? "PHÍM TẮT STUDIO" : "STUDIO SHORTCUTS"}
+            </span>
+            <button
+              type="button"
+              className="cam-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label="Close shortcuts"
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-pill-grid">
+            <span className="shortcut-item">
+              <kbd>1-5</kbd> {locale === "vi" ? "Chuyển tab" : "Switch tabs"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>Space</kbd> {locale === "vi" ? "Chạy / Dừng 3D" : "Play / Pause 3D"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>R</kbd> {locale === "vi" ? "Đặt lại camera" : "Reset camera"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>L</kbd> {locale === "vi" ? "Đổi EN / VI" : "Toggle EN / VI"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>?</kbd> {locale === "vi" ? "Bảng phím tắt" : "Toggle legend"}
+            </span>
+          </div>
+        </aside>
+      )}
     </div>
   );
 };

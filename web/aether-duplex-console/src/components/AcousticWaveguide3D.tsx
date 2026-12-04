@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { BargeInResponse, PipelineMode } from "../engines/duplexEngine";
-import type { StudioTranslations } from "../i18n/translations";
+import type { Locale, StudioTranslations } from "../i18n/translations";
+import {
+  FpsTelemetryAccumulator,
+  clampFrameDelta,
+  expDampAlpha,
+} from "../utils/studioMotion";
 
 export type CameraPreset = "WAVEGUIDE" | "AEC_CORE" | "TOP";
 
@@ -15,6 +20,11 @@ interface AcousticWaveguide3DProps {
   onCameraPresetChange: (preset: CameraPreset) => void;
   onFireBargeIn: () => void;
   t: StudioTranslations;
+  isPaused?: boolean;
+  onTogglePause?: () => void;
+  cameraResetSeq?: number;
+  onResetCamera?: () => void;
+  locale?: Locale;
 }
 
 type InterruptPhase = "FULL_DUPLEX_IDLE" | "VAD_DETECTING" | "EXPONENTIAL_FADE" | "TURN_YIELDED" | "ECHO_LOOP_FAULT";
@@ -61,8 +71,15 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
   onCameraPresetChange,
   onFireBargeIn,
   t,
+  isPaused = false,
+  onTogglePause,
+  cameraResetSeq = 0,
+  onResetCamera,
+  locale = "en",
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
+  const syncLoopRef = useRef<(() => void) | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [phase, setPhase] = useState<InterruptPhase>("FULL_DUPLEX_IDLE");
   const [liveAiGain, setLiveAiGain] = useState<number>(1.0);
@@ -74,19 +91,31 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
     mosScore,
     jitterMs,
     cameraPreset,
+    isPaused,
   });
-  livePropsRef.current = { mode, bargeIn, mosScore, jitterMs, cameraPreset };
+  livePropsRef.current = { mode, bargeIn, mosScore, jitterMs, cameraPreset, isPaused };
 
-  const burstStartRef = useRef<number | null>(null);
+  const burstElapsedMsRef = useRef<number | null>(null);
   const dragOffsetRef = useRef({ yaw: 0, pitch: 0 });
   const isDraggingRef = useRef(false);
   const lastPointerRef = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     if (bargeInNonce > 0) {
-      burstStartRef.current = performance.now();
+      burstElapsedMsRef.current = 0;
     }
   }, [bargeInNonce]);
+
+  useEffect(() => {
+    syncLoopRef.current?.();
+  }, [isPaused]);
+
+  useEffect(() => {
+    if (cameraResetSeq > 0) {
+      dragOffsetRef.current = { yaw: 0, pitch: 0 };
+      syncLoopRef.current?.();
+    }
+  }, [cameraResetSeq]);
 
   useEffect(() => {
     const mountEl = containerRef.current;
@@ -349,13 +378,58 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
     resizeObserver.observe(mountEl);
 
     const currentLook = new THREE.Vector3(...initialCam.look);
+    const baseVec = new THREE.Vector3();
+    const lookVec = new THREE.Vector3();
     let animId = 0;
+    let lastFrameTime = 0;
+    let simElapsed = 0;
     let lastUiSync = 0;
-    const startClock = performance.now();
+    let lastEmittedPhase: InterruptPhase = "FULL_DUPLEX_IDLE";
+    let lastEmittedGain = 1.0;
+    let isTabVisible = typeof document !== "undefined" ? !document.hidden : true;
+    let isInViewport = true;
+    const fpsTracker = new FpsTelemetryAccumulator(500);
+    const reducedMotionMq =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReduced = reducedMotionMq?.matches ?? false;
+
+    const setFpsLabel = (text: string) => {
+      if (fpsPillRef.current && fpsPillRef.current.textContent !== text) {
+        fpsPillRef.current.textContent = text;
+      }
+    };
+
+    const shouldRun = () => isTabVisible && isInViewport && !livePropsRef.current.isPaused;
+
+    const stopLoop = () => {
+      if (animId !== 0) {
+        cancelAnimationFrame(animId);
+        animId = 0;
+      }
+      lastFrameTime = 0;
+      fpsTracker.reset(0);
+      setFpsLabel(livePropsRef.current.isPaused ? "PAUSED | 0.0 ms" : "IDLE | 0.0 ms");
+    };
 
     const animate = (nowMs: number) => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
       animId = requestAnimationFrame(animate);
-      const t = (nowMs - startClock) * 0.001;
+      const dt = lastFrameTime > 0 ? Math.min(clampFrameDelta(nowMs, lastFrameTime, 0.05), 0.05) : 0;
+      lastFrameTime = nowMs;
+
+      const sample = fpsTracker.recordFrame(nowMs);
+      if (sample) {
+        setFpsLabel(prefersReduced ? `REDUCED | ${sample.frameMs.toFixed(1)} ms` : sample.label);
+      }
+
+      const simDt = prefersReduced ? 0 : dt;
+      simElapsed += simDt;
+      const t = simElapsed;
       const { mode: curMode, bargeIn: curBarge, jitterMs: curJitter, cameraPreset: curPreset } =
         livePropsRef.current;
 
@@ -366,8 +440,9 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
       let vadPulseIntensity = 0.0;
       let activePhase: InterruptPhase = curBarge.aec_guard_healthy ? "FULL_DUPLEX_IDLE" : "ECHO_LOOP_FAULT";
 
-      if (burstStartRef.current !== null) {
-        const elapsedMs = nowMs - burstStartRef.current;
+      if (burstElapsedMsRef.current !== null) {
+        burstElapsedMsRef.current += dt * 1000;
+        const elapsedMs = burstElapsedMsRef.current;
         const detectWindow = Math.max(85, curBarge.vad_detection_ms * 2.2);
         const flushWindow = curBarge.buffer_flush_ms * 1.8;
         const fadeWindow = Math.max(140, curBarge.fade_out_ramp_ms * 2.6);
@@ -399,15 +474,20 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
           burstBoost = (1 - recFrac) * 0.5;
           activePhase = curBarge.aec_guard_healthy ? "FULL_DUPLEX_IDLE" : "ECHO_LOOP_FAULT";
         } else {
-          burstStartRef.current = null;
+          burstElapsedMsRef.current = null;
         }
       }
 
-      // Sync React HUD telemetry at ~15fps to avoid unnecessary React renders
-      if (nowMs - lastUiSync > 65) {
-        lastUiSync = nowMs;
-        setPhase(activePhase);
-        setLiveAiGain(Math.round(aiGain * 100) / 100);
+      // Sync React HUD telemetry only on actual value change (zero idle 60Hz re-renders)
+      if (nowMs - lastUiSync > 90) {
+        const roundedGain = Math.round(aiGain * 100) / 100;
+        if (activePhase !== lastEmittedPhase || roundedGain !== lastEmittedGain) {
+          lastUiSync = nowMs;
+          lastEmittedPhase = activePhase;
+          lastEmittedGain = roundedGain;
+          setPhase(activePhase);
+          setLiveAiGain(roundedGain);
+        }
       }
 
       const flowSpeed = curMode === "native_s2s" ? 4.6 : 2.35;
@@ -492,7 +572,7 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
       coreLight.intensity = 16 + vadPulseIntensity * 28;
 
       if (vadPulseIntensity > 0.04) {
-        const pulseScale = 1.0 + (1.0 - vadPulseIntensity) * 2.4 + Math.sin(t * 16) * 0.08;
+        const pulseScale = 1.0 + (1.0 - vadPulseIntensity) * 2.4 + (prefersReduced ? 0 : Math.sin(t * 16) * 0.08);
         pulseRing.scale.set(pulseScale, pulseScale, 1);
         pulseRingMat.opacity = Math.min(0.95, vadPulseIntensity * 0.95);
       } else {
@@ -500,11 +580,11 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
       }
 
       // AEC Echo Feedback Fault Arc
-      echoArcMat.opacity = faultMode ? 0.38 + Math.abs(Math.sin(t * 8.5)) * 0.52 : 0.0;
+      echoArcMat.opacity = faultMode ? 0.38 + (prefersReduced ? 0.25 : Math.abs(Math.sin(t * 8.5)) * 0.52) : 0.0;
 
-      // Smooth Camera Preset Interpolation + Pointer Parallax
+      // Smooth Frame-Rate Independent Exponential Camera Interpolation + Pointer Parallax
       const targetSpec = CAMERA_TARGETS[curPreset];
-      const baseVec = new THREE.Vector3(...targetSpec.pos);
+      baseVec.set(...targetSpec.pos);
       if (curPreset !== "TOP") {
         const radius = Math.hypot(baseVec.x, baseVec.z);
         const baseAngle = Math.atan2(baseVec.x, baseVec.z);
@@ -513,46 +593,115 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
         baseVec.z = Math.cos(angle) * radius;
         baseVec.y = Math.max(0.8, baseVec.y + dragOffsetRef.current.pitch * 3.2);
       }
-      camera.position.lerp(baseVec, 0.075);
-      const lookVec = new THREE.Vector3(...targetSpec.look);
-      currentLook.lerp(lookVec, 0.085);
+      const camAlpha = dt > 0 ? expDampAlpha(5.2, dt) : 0.08;
+      const lookAlpha = dt > 0 ? expDampAlpha(5.8, dt) : 0.085;
+      camera.position.lerp(baseVec, camAlpha);
+      lookVec.set(...targetSpec.look);
+      currentLook.lerp(lookVec, lookAlpha);
       camera.lookAt(currentLook);
 
       renderer.render(scene, camera);
     };
 
-    animId = requestAnimationFrame(animate);
+    const startLoop = () => {
+      if (animId !== 0 || !shouldRun()) return;
+      lastFrameTime = 0;
+      fpsTracker.reset(0);
+      animId = requestAnimationFrame(animate);
+    };
+
+    syncLoopRef.current = () => {
+      if (shouldRun()) {
+        startLoop();
+      } else {
+        stopLoop();
+        renderer.render(scene, camera);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isTabVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReduced = ev.matches;
+    };
+    reducedMotionMq?.addEventListener?.("change", onReducedMotionChange);
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = entries.some(
+                (entry) => entry.isIntersecting && entry.intersectionRatio >= 0.05
+              );
+              isInViewport = visible;
+              if (visible) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    intersectionObserver?.observe(mountEl);
+
+    renderer.render(scene, camera);
+    if (shouldRun()) {
+      startLoop();
+    } else {
+      stopLoop();
+    }
 
     return () => {
-      cancelAnimationFrame(animId);
+      syncLoopRef.current = null;
+      stopLoop();
       resizeObserver.disconnect();
+      intersectionObserver?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      reducedMotionMq?.removeEventListener?.("change", onReducedMotionChange);
       domEl.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
-      uplinkGeom.dispose();
-      uplinkMat.dispose();
-      uplinkCrestGeom.dispose();
-      uplinkCrestMat.dispose();
-      downlinkGeom.dispose();
-      downlinkMat.dispose();
-      downlinkCrestGeom.dispose();
-      downlinkCrestMat.dispose();
-      barGeom.dispose();
-      cyanBarMat.dispose();
-      amberBarMat.dispose();
-      archGeom.dispose();
-      archMat.dispose();
-      railMat.dispose();
-      outerRingGeom.dispose();
-      outerRingMat.dispose();
-      innerRingGeom.dispose();
-      innerRingMat.dispose();
-      coreCrystalGeom.dispose();
-      coreCrystalMat.dispose();
-      pulseRingGeom.dispose();
-      pulseRingMat.dispose();
-      echoArcGeom.dispose();
-      echoArcMat.dispose();
+
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      const disposedTexs = new Set<THREE.Texture>();
+      scene.traverse((obj) => {
+        const node = obj as {
+          geometry?: THREE.BufferGeometry;
+          material?: THREE.Material | THREE.Material[];
+        };
+        if (node.geometry && !disposedGeos.has(node.geometry)) {
+          node.geometry.dispose();
+          disposedGeos.add(node.geometry);
+        }
+        if (node.material) {
+          const mats = Array.isArray(node.material) ? node.material : [node.material];
+          for (const mat of mats) {
+            for (const val of Object.values(mat)) {
+              if (val && typeof val === "object" && "isTexture" in val) {
+                const tex = val as THREE.Texture;
+                if (!disposedTexs.has(tex)) {
+                  tex.dispose();
+                  disposedTexs.add(tex);
+                }
+              }
+            }
+            if (!disposedMats.has(mat)) {
+              mat.dispose();
+              disposedMats.add(mat);
+            }
+          }
+        }
+      });
       renderer.dispose();
       mountEl.replaceChildren();
     };
@@ -573,6 +722,13 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
           <span className={`hud-badge ${phaseClass}`}>{phase.replace(/_/g, " ")}</span>
         </div>
         <div className="camera-preset-group" role="group" aria-label="Camera Presets">
+          <span
+            className={`fps-telemetry-pill ${isPaused ? "paused" : ""}`}
+            title={locale === "vi" ? "Tần số khung hình 3D trực tiếp" : "Live 3D Frame Telemetry"}
+          >
+            <span className="fps-dot" aria-hidden="true" />
+            <span ref={fpsPillRef}>{isPaused ? "PAUSED | 0.0 ms" : "60 FPS | 16.7 ms"}</span>
+          </span>
           {(["WAVEGUIDE", "AEC_CORE", "TOP"] as CameraPreset[]).map((preset) => (
             <button
               key={preset}
@@ -586,6 +742,27 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
               {preset === "WAVEGUIDE" ? t.camWaveguide : preset === "AEC_CORE" ? t.camAecCore : t.camTop}
             </button>
           ))}
+          {onTogglePause && (
+            <button
+              type="button"
+              className={`cam-btn ${isPaused ? "active" : ""}`}
+              onClick={onTogglePause}
+              title="Space"
+              aria-pressed={isPaused}
+            >
+              {isPaused ? (locale === "vi" ? "CHẠY" : "PLAY") : locale === "vi" ? "DỪNG" : "PAUSE"}
+            </button>
+          )}
+          {onResetCamera && (
+            <button
+              type="button"
+              className="cam-btn"
+              onClick={onResetCamera}
+              title="R"
+            >
+              {locale === "vi" ? "ĐẶT LẠI" : "RESET"}
+            </button>
+          )}
         </div>
       </div>
 
