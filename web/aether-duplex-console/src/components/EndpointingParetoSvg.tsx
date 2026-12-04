@@ -175,9 +175,18 @@ export const EndpointingParetoSvg: React.FC<EndpointingParetoSvgProps> = ({
           strokeWidth={1}
           strokeDasharray="3 2"
         />
+        <line
+          x1={zoneX0 + 18}
+          y1={zoneYTop - 16}
+          x2={zoneX0 + 18}
+          y2={zoneYTop}
+          stroke="#10B981"
+          strokeWidth={1}
+          strokeDasharray="2 2"
+        />
         <text
-          x={zoneX0 + 6}
-          y={zoneYTop - 6}
+          x={zoneX0 + 4}
+          y={zoneYTop - 20}
           fill="#10B981"
           fontSize="8.8"
           fontWeight="700"
@@ -256,9 +265,18 @@ export const EndpointingParetoSvg: React.FC<EndpointingParetoSvgProps> = ({
         </text>
 
         {/* Reference Callout: 900ms Conservative Fixed VAD */}
+        <line
+          x1={consX}
+          y1={consY - 22}
+          x2={consX}
+          y2={consY - 4}
+          stroke="#FBBF24"
+          strokeWidth={1}
+          strokeDasharray="2 2"
+        />
         <text
-          x={Math.min(viewW - padRight - 4, consX)}
-          y={consY - 12}
+          x={Math.min(viewW - padRight - 4, consX + 4)}
+          y={consY - 26}
           textAnchor="end"
           fill="#FBBF24"
           fontSize="9"
@@ -273,11 +291,19 @@ export const EndpointingParetoSvg: React.FC<EndpointingParetoSvgProps> = ({
 
         {/* Active Semantic EOQ Operating Point */}
         <circle cx={semX} cy={semY} r={6.5} fill="#10B981" stroke="#F4F4F5" strokeWidth={1.8} />
+        <line
+          x1={semX + 7}
+          y1={semY}
+          x2={Math.max(zoneX1 + 10, semX + 18)}
+          y2={semY}
+          stroke="#10B981"
+          strokeWidth={1}
+        />
         <text
-          x={semX + 10}
-          y={Math.min(padTop + chartH - 8, semY - 8)}
+          x={Math.max(zoneX1 + 14, semX + 22)}
+          y={semY + 3.5}
           fill="#10B981"
-          fontSize="9.5"
+          fontSize="9.3"
           fontWeight="700"
           fontFamily="JetBrains Mono, monospace"
         >
