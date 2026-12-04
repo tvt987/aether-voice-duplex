@@ -10,6 +10,7 @@ from app.duplex_dsp import (
     EdgeEconomicsRequest,
     JitterSimRequest,
     LatencyWaterfallRequest,
+    SemanticEndpointingRequest,
     SlaAuditRequest,
     compute_e_model_mos,
     compute_fec_recovery_ratio,
@@ -17,6 +18,7 @@ from app.duplex_dsp import (
     simulate_barge_in,
     simulate_edge_media_economics,
     simulate_latency_waterfall,
+    simulate_semantic_endpointing,
     simulate_webrtc_jitter,
 )
 from app.main import app
@@ -546,9 +548,189 @@ def test_api_edge_economics_endpoint_validation_error() -> None:
     assert bad_calls.status_code == 422
 
 
-def test_api_health_reports_v2_engine() -> None:
+def test_api_health_reports_v3_engine() -> None:
     resp = client.get("/health")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["version"] == "2.0.0"
-    assert "edge-finops-v2" in body["engine"]
+    assert body["version"] == "3.0.0"
+    assert "semantic-eoq-v3" in body["engine"]
+
+
+# ---------------------------------------------------------------------------
+# 8. Semantic Turn-Taking Endpointing: Prosodic EOQ vs Fixed-Silence VAD (v3.0)
+# ---------------------------------------------------------------------------
+
+
+def test_endpointing_english_hits_220ms_under_3_5pct_vs_fixed_vad_tradeoff() -> None:
+    res = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(
+            utterance_profile="english_conversational",
+            fixed_vad_silence_ms=250.0,
+            semantic_eoq_threshold=0.78,
+            prosodic_pitch_weight=0.30,
+            syntactic_completeness_prob=0.86,
+            pitch_fall_confidence=0.84,
+            filler_hesitation_rate_pct=18.0,
+            background_noise_snr_db=22.0,
+        )
+    )
+    assert res.fixed_vad.aggressive_250ms_cutoff_pct == pytest.approx(34.0, abs=0.2)
+    assert res.fixed_vad.conservative_900ms_latency_ms == pytest.approx(1150.0, abs=0.1)
+    assert res.semantic_eoq.turn_latency_ms == pytest.approx(220.0, abs=0.1)
+    assert res.semantic_eoq.false_cutoff_pct < 3.5
+    assert res.semantic_eoq.meets_target_pareto_zone is True
+    assert res.pareto_dominates_fixed_250ms is True
+    assert res.pareto_dominates_fixed_900ms is True
+    assert res.cutoff_reduction_vs_250ms_pct > 30.0
+    assert res.latency_saved_vs_900ms_ms > 900.0
+
+
+def test_endpointing_fixed_vad_strict_latency_vs_cutoff_tradeoff() -> None:
+    agg = simulate_semantic_endpointing(SemanticEndpointingRequest(fixed_vad_silence_ms=200.0))
+    mid = simulate_semantic_endpointing(SemanticEndpointingRequest(fixed_vad_silence_ms=500.0))
+    cons = simulate_semantic_endpointing(SemanticEndpointingRequest(fixed_vad_silence_ms=950.0))
+    assert agg.fixed_vad.turn_latency_ms < mid.fixed_vad.turn_latency_ms < cons.fixed_vad.turn_latency_ms
+    assert agg.fixed_vad.false_cutoff_pct > mid.fixed_vad.false_cutoff_pct > cons.fixed_vad.false_cutoff_pct
+
+
+def test_endpointing_vietnamese_tonal_prosody_adjustment() -> None:
+    en = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(utterance_profile="english_conversational", prosodic_pitch_weight=0.30)
+    )
+    vi_balanced = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(utterance_profile="vietnamese_tonal", prosodic_pitch_weight=0.20)
+    )
+    vi_pitch_heavy = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(utterance_profile="vietnamese_tonal", prosodic_pitch_weight=0.55)
+    )
+    # 6-tone Vietnamese lexical contour adds tonal pitch ambiguity vs English
+    assert vi_balanced.semantic_eoq.effective_pitch_prob < en.semantic_eoq.effective_pitch_prob
+    assert vi_pitch_heavy.semantic_eoq.false_cutoff_pct > vi_balanced.semantic_eoq.false_cutoff_pct
+    assert vi_balanced.semantic_eoq.false_cutoff_pct < 3.5
+    assert vi_balanced.semantic_eoq.meets_target_pareto_zone is True
+
+
+def test_endpointing_mixed_code_switching_beats_fixed_vad_dramatically() -> None:
+    res = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(
+            utterance_profile="mixed_code_switching",
+            fixed_vad_silence_ms=250.0,
+            semantic_eoq_threshold=0.78,
+        )
+    )
+    # Code-switching triggers heavier thinking pauses -> naive 250ms VAD exceeds 40% false cuts
+    assert res.fixed_vad.aggressive_250ms_cutoff_pct > 42.0
+    # Neural Semantic EOQ stays under 3.5% false cut-offs and under 250ms turn gap
+    assert res.semantic_eoq.false_cutoff_pct < 3.5
+    assert res.semantic_eoq.turn_latency_ms < 250.0
+    assert res.semantic_eoq.meets_target_pareto_zone is True
+    assert res.pareto_dominates_fixed_250ms is True
+
+
+def test_endpointing_hesitant_technical_profile_preserves_pareto_dominance() -> None:
+    res = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(
+            utterance_profile="hesitant_technical",
+            fixed_vad_silence_ms=250.0,
+            semantic_eoq_threshold=0.80,
+        )
+    )
+    assert res.fixed_vad.aggressive_250ms_cutoff_pct > 48.0
+    assert res.semantic_eoq.false_cutoff_pct < 3.5
+    assert res.pareto_dominates_fixed_250ms is True
+
+
+def test_endpointing_low_syntactic_completeness_triggers_holdback_delay() -> None:
+    complete = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(syntactic_completeness_prob=0.92, pitch_fall_confidence=0.90)
+    )
+    incomplete = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(syntactic_completeness_prob=0.35, pitch_fall_confidence=0.40)
+    )
+    assert incomplete.semantic_eoq.fused_eoq_prob < complete.semantic_eoq.fused_eoq_prob
+    assert incomplete.semantic_eoq.turn_latency_ms > complete.semantic_eoq.turn_latency_ms + 80.0
+
+
+def test_endpointing_higher_semantic_threshold_lowers_cutoffs_and_raises_latency() -> None:
+    fast = simulate_semantic_endpointing(SemanticEndpointingRequest(semantic_eoq_threshold=0.55))
+    strict = simulate_semantic_endpointing(SemanticEndpointingRequest(semantic_eoq_threshold=0.92))
+    assert strict.semantic_eoq.false_cutoff_pct < fast.semantic_eoq.false_cutoff_pct
+    assert strict.semantic_eoq.turn_latency_ms > fast.semantic_eoq.turn_latency_ms
+
+
+def test_endpointing_higher_filler_hesitation_rate_worsens_fixed_vad() -> None:
+    fluent = simulate_semantic_endpointing(SemanticEndpointingRequest(filler_hesitation_rate_pct=4.0))
+    hesitant = simulate_semantic_endpointing(SemanticEndpointingRequest(filler_hesitation_rate_pct=42.0))
+    assert hesitant.fixed_vad.aggressive_250ms_cutoff_pct > fluent.fixed_vad.aggressive_250ms_cutoff_pct
+    assert hesitant.cutoff_reduction_vs_250ms_pct > fluent.cutoff_reduction_vs_250ms_pct
+
+
+def test_endpointing_low_background_snr_degrades_latency_and_accuracy() -> None:
+    studio = simulate_semantic_endpointing(SemanticEndpointingRequest(background_noise_snr_db=32.0))
+    noisy = simulate_semantic_endpointing(SemanticEndpointingRequest(background_noise_snr_db=8.0))
+    assert noisy.fixed_vad.false_cutoff_pct > studio.fixed_vad.false_cutoff_pct
+    assert noisy.semantic_eoq.turn_latency_ms > studio.semantic_eoq.turn_latency_ms
+    assert noisy.semantic_eoq.false_cutoff_pct > studio.semantic_eoq.false_cutoff_pct
+
+
+def test_endpointing_pareto_curves_are_ordered_and_complete() -> None:
+    res = simulate_semantic_endpointing(SemanticEndpointingRequest())
+    assert len(res.fixed_vad_curve) == 9
+    assert len(res.semantic_eoq_curve) == 7
+    # Fixed curve latencies strictly increase while false cut-offs strictly decrease
+    for a, b in zip(res.fixed_vad_curve, res.fixed_vad_curve[1:]):
+        assert b.turn_latency_ms > a.turn_latency_ms
+        assert b.false_cutoff_pct < a.false_cutoff_pct
+    # Semantic curve latencies strictly increase while false cut-offs strictly decrease
+    for a, b in zip(res.semantic_eoq_curve, res.semantic_eoq_curve[1:]):
+        assert b.turn_latency_ms > a.turn_latency_ms
+        assert b.false_cutoff_pct < a.false_cutoff_pct
+
+
+def test_endpointing_zero_prosodic_weight_relies_purely_on_syntax() -> None:
+    res = simulate_semantic_endpointing(
+        SemanticEndpointingRequest(
+            utterance_profile="english_conversational",
+            prosodic_pitch_weight=0.0,
+            syntactic_completeness_prob=0.91,
+            pitch_fall_confidence=0.25,
+        )
+    )
+    assert res.semantic_eoq.fused_eoq_prob == pytest.approx(0.91, abs=0.002)
+
+
+def test_api_endpointing_endpoint_english_and_mixed_code_switching() -> None:
+    resp = client.post(
+        "/api/v1/duplex/endpointing",
+        json={
+            "utterance_profile": "mixed_code_switching",
+            "fixed_vad_silence_ms": 250.0,
+            "semantic_eoq_threshold": 0.78,
+            "prosodic_pitch_weight": 0.25,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["utterance_profile"] == "mixed_code_switching"
+    assert data["semantic_eoq"]["false_cutoff_pct"] < 3.5
+    assert data["pareto_dominates_fixed_250ms"] is True
+    assert len(data["fixed_vad_curve"]) == 9
+    assert len(data["semantic_eoq_curve"]) == 7
+
+
+def test_api_endpointing_validation_rejects_invalid_profile_and_bounds() -> None:
+    bad_prof = client.post("/api/v1/duplex/endpointing", json={"utterance_profile": "klingon"})
+    assert bad_prof.status_code == 422
+    bad_thresh = client.post("/api/v1/duplex/endpointing", json={"semantic_eoq_threshold": 1.5})
+    assert bad_thresh.status_code == 422
+    bad_vad = client.post("/api/v1/duplex/endpointing", json={"fixed_vad_silence_ms": 50.0})
+    assert bad_vad.status_code == 422
+
+
+def test_api_endpointing_default_body_returns_220ms_target() -> None:
+    resp = client.post("/api/v1/duplex/endpointing", json={})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["semantic_eoq"]["turn_latency_ms"] == pytest.approx(220.0, abs=0.1)
+    assert body["fixed_vad"]["aggressive_250ms_cutoff_pct"] == pytest.approx(34.0, abs=0.2)
+    assert body["fixed_vad"]["conservative_900ms_latency_ms"] == pytest.approx(1150.0, abs=0.1)

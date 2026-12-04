@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import indexHtmlRaw from "../../index.html?raw";
 import { TRANSLATIONS } from "../i18n/translations";
 import {
+  buildEndpointingPolicyJson,
   buildLiveKitAgentJsonConfig,
   buildLiveKitSipTrunkYaml,
   buildVoiceOpsScorecardJson,
@@ -12,7 +14,9 @@ import {
   simulateBargeIn,
   simulateEdgeMediaEconomics,
   simulateLatencyWaterfall,
+  simulateSemanticEndpointing,
   simulateWebRtcJitter,
+  UTTERANCE_PROFILES,
 } from "./duplexEngine";
 
 describe("Aether Voice Duplex TypeScript DSP Twin", () => {
@@ -489,6 +493,207 @@ describe("Aether Voice Duplex TypeScript DSP Twin", () => {
       expect(TRANSLATIONS.vi[key].trim().length).toBeGreaterThan(0);
       expect(emojiPattern.test(TRANSLATIONS.en[key])).toBe(false);
       expect(emojiPattern.test(TRANSLATIONS.vi[key])).toBe(false);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // v3.0 Semantic Turn-Taking Endpointing (Prosodic EOQ vs Fixed-Silence VAD)
+  // -------------------------------------------------------------------------
+
+  it("matches Python golden parity for English conversational 220ms semantic EOQ vs 34% / 1150ms fixed VAD", () => {
+    const res = simulateSemanticEndpointing({});
+    expect(res.fixed_vad.aggressive_250ms_cutoff_pct).toBeCloseTo(34.0, 2);
+    expect(res.fixed_vad.conservative_900ms_latency_ms).toBeCloseTo(1150.0, 1);
+    expect(res.fixed_vad.conservative_900ms_cutoff_pct).toBeCloseTo(1.69, 2);
+    expect(res.semantic_eoq.turn_latency_ms).toBeCloseTo(220.0, 1);
+    expect(res.semantic_eoq.false_cutoff_pct).toBeCloseTo(2.12, 2);
+    expect(res.semantic_eoq.fused_eoq_prob).toBeCloseTo(0.854, 3);
+    expect(res.cutoff_reduction_vs_250ms_pct).toBeCloseTo(31.88, 2);
+    expect(res.latency_saved_vs_900ms_ms).toBeCloseTo(930.0, 1);
+    expect(res.semantic_eoq.meets_target_pareto_zone).toBe(true);
+    expect(res.pareto_dominates_fixed_250ms).toBe(true);
+    expect(res.pareto_dominates_fixed_900ms).toBe(true);
+  });
+
+  it("matches Python golden parity for Mixed EN/VI Technical Code-Switching endpointing", () => {
+    const res = simulateSemanticEndpointing({
+      utterance_profile: "mixed_code_switching",
+      fixed_vad_silence_ms: 250,
+      semantic_eoq_threshold: 0.78,
+      prosodic_pitch_weight: 0.25,
+    });
+    expect(res.fixed_vad.aggressive_250ms_cutoff_pct).toBeCloseTo(46.43, 2);
+    expect(res.semantic_eoq.effective_pitch_prob).toBeCloseTo(0.795, 3);
+    expect(res.semantic_eoq.effective_syntax_prob).toBeCloseTo(0.82, 3);
+    expect(res.semantic_eoq.fused_eoq_prob).toBeCloseTo(0.814, 3);
+    expect(res.semantic_eoq.turn_latency_ms).toBeCloseTo(230.0, 1);
+    expect(res.semantic_eoq.false_cutoff_pct).toBeCloseTo(2.85, 2);
+    expect(res.cutoff_reduction_vs_250ms_pct).toBeCloseTo(43.58, 2);
+    expect(res.semantic_eoq.meets_target_pareto_zone).toBe(true);
+  });
+
+  it("matches Python golden parity for Vietnamese 6-tone lexical prosody adjustment", () => {
+    const res = simulateSemanticEndpointing({
+      utterance_profile: "vietnamese_tonal",
+      fixed_vad_silence_ms: 900,
+    });
+    expect(res.fixed_vad.aggressive_250ms_cutoff_pct).toBeCloseTo(38.73, 2);
+    expect(res.fixed_vad.turn_latency_ms).toBeCloseTo(1150.0, 1);
+    expect(res.semantic_eoq.effective_pitch_prob).toBeCloseTo(0.768, 3);
+    expect(res.semantic_eoq.turn_latency_ms).toBeCloseTo(224.0, 1);
+    expect(res.semantic_eoq.false_cutoff_pct).toBeCloseTo(2.54, 2);
+    expect(res.semantic_eoq.meets_target_pareto_zone).toBe(true);
+  });
+
+  it("enforces strict latency-vs-cutoff tradeoff across naive Fixed-Silence VAD timeouts", () => {
+    const fast = simulateSemanticEndpointing({ fixed_vad_silence_ms: 200 });
+    const mid = simulateSemanticEndpointing({ fixed_vad_silence_ms: 500 });
+    const slow = simulateSemanticEndpointing({ fixed_vad_silence_ms: 950 });
+    expect(fast.fixed_vad.turn_latency_ms).toBeLessThan(mid.fixed_vad.turn_latency_ms);
+    expect(mid.fixed_vad.turn_latency_ms).toBeLessThan(slow.fixed_vad.turn_latency_ms);
+    expect(fast.fixed_vad.false_cutoff_pct).toBeGreaterThan(mid.fixed_vad.false_cutoff_pct);
+    expect(mid.fixed_vad.false_cutoff_pct).toBeGreaterThan(slow.fixed_vad.false_cutoff_pct);
+  });
+
+  it("penalizes excessive pitch-fall weighting on Vietnamese 6-tone utterances", () => {
+    const lowPitchW = simulateSemanticEndpointing({
+      utterance_profile: "vietnamese_tonal",
+      prosodic_pitch_weight: 0.15,
+    });
+    const highPitchW = simulateSemanticEndpointing({
+      utterance_profile: "vietnamese_tonal",
+      prosodic_pitch_weight: 0.55,
+    });
+    expect(highPitchW.semantic_eoq.false_cutoff_pct).toBeGreaterThan(
+      lowPitchW.semantic_eoq.false_cutoff_pct
+    );
+  });
+
+  it("keeps Semantic EOQ below 3.5% false cut-offs across all 4 linguistic profiles", () => {
+    for (const profile of UTTERANCE_PROFILES) {
+      const res = simulateSemanticEndpointing({
+        utterance_profile: profile,
+        semantic_eoq_threshold: 0.78,
+      });
+      expect(res.semantic_eoq.false_cutoff_pct).toBeLessThan(3.5);
+      expect(res.semantic_eoq.turn_latency_ms).toBeLessThan(260);
+      expect(res.pareto_dominates_fixed_250ms).toBe(true);
+    }
+  });
+
+  it("adds uncertainty holdback delay when syntactic completeness probability drops", () => {
+    const complete = simulateSemanticEndpointing({
+      syntactic_completeness_prob: 0.92,
+      pitch_fall_confidence: 0.9,
+    });
+    const incomplete = simulateSemanticEndpointing({
+      syntactic_completeness_prob: 0.35,
+      pitch_fall_confidence: 0.4,
+    });
+    expect(incomplete.semantic_eoq.turn_latency_ms).toBeGreaterThan(
+      complete.semantic_eoq.turn_latency_ms + 80
+    );
+  });
+
+  it("produces strictly monotonic 9-point Fixed VAD and 7-point Semantic EOQ Pareto curves", () => {
+    const res = simulateSemanticEndpointing({});
+    expect(res.fixed_vad_curve).toHaveLength(9);
+    expect(res.semantic_eoq_curve).toHaveLength(7);
+    for (let i = 1; i < res.fixed_vad_curve.length; i++) {
+      expect(res.fixed_vad_curve[i].turn_latency_ms).toBeGreaterThan(
+        res.fixed_vad_curve[i - 1].turn_latency_ms
+      );
+      expect(res.fixed_vad_curve[i].false_cutoff_pct).toBeLessThan(
+        res.fixed_vad_curve[i - 1].false_cutoff_pct
+      );
+    }
+    for (let i = 1; i < res.semantic_eoq_curve.length; i++) {
+      expect(res.semantic_eoq_curve[i].turn_latency_ms).toBeGreaterThan(
+        res.semantic_eoq_curve[i - 1].turn_latency_ms
+      );
+      expect(res.semantic_eoq_curve[i].false_cutoff_pct).toBeLessThan(
+        res.semantic_eoq_curve[i - 1].false_cutoff_pct
+      );
+    }
+  });
+
+  it("degrades both Fixed VAD and Semantic EOQ under noisy low-SNR microphones", () => {
+    const clean = simulateSemanticEndpointing({ background_noise_snr_db: 32 });
+    const noisy = simulateSemanticEndpointing({ background_noise_snr_db: 8 });
+    expect(noisy.fixed_vad.false_cutoff_pct).toBeGreaterThan(clean.fixed_vad.false_cutoff_pct);
+    expect(noisy.semantic_eoq.turn_latency_ms).toBeGreaterThan(clean.semantic_eoq.turn_latency_ms);
+    expect(noisy.semantic_eoq.false_cutoff_pct).toBeGreaterThan(
+      clean.semantic_eoq.false_cutoff_pct
+    );
+  });
+
+  it("worsens Fixed VAD 250ms cut-offs significantly under elevated filler hesitation rate", () => {
+    const fluent = simulateSemanticEndpointing({ filler_hesitation_rate_pct: 4 });
+    const hesitant = simulateSemanticEndpointing({ filler_hesitation_rate_pct: 42 });
+    expect(hesitant.fixed_vad.aggressive_250ms_cutoff_pct).toBeGreaterThan(
+      fluent.fixed_vad.aggressive_250ms_cutoff_pct
+    );
+  });
+
+  it("synthesizes valid v3.0 Semantic Endpointing Policy JSON export", () => {
+    const res = simulateSemanticEndpointing({ utterance_profile: "mixed_code_switching" });
+    const parsed = JSON.parse(buildEndpointingPolicyJson(res)) as {
+      schema: string;
+      utterance_profile: string;
+      neural_semantic_eoq: { expected_turn_latency_ms: number; expected_false_cutoff_pct: number };
+      baseline_fixed_vad_comparison: { pareto_dominates_250ms: boolean };
+    };
+    expect(parsed.schema).toBe("aether.voice.endpointing.v3");
+    expect(parsed.utterance_profile).toBe("mixed_code_switching");
+    expect(parsed.neural_semantic_eoq.expected_false_cutoff_pct).toBeLessThan(3.5);
+    expect(parsed.baseline_fixed_vad_comparison.pareto_dominates_250ms).toBe(true);
+  });
+
+  it("clamps extreme out-of-range Semantic Endpointing inputs safely without NaN", () => {
+    const res = simulateSemanticEndpointing({
+      fixed_vad_silence_ms: 99999,
+      semantic_eoq_threshold: -5,
+      prosodic_pitch_weight: 5,
+      syntactic_completeness_prob: 2,
+      background_noise_snr_db: -40,
+    });
+    expect(res.fixed_vad.silence_timeout_ms).toBe(1200);
+    expect(res.semantic_eoq.eoq_threshold).toBe(0.4);
+    expect(Number.isFinite(res.semantic_eoq.turn_latency_ms)).toBe(true);
+    expect(Number.isFinite(res.semantic_eoq.false_cutoff_pct)).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // v3.0 Security Hardening: Strict OWASP CSP & Zero-SAST / Zero-Emoji Guards
+  // -------------------------------------------------------------------------
+
+  it("enforces strict OWASP Content-Security-Policy meta in index.html without unsafe-eval", () => {
+    expect(indexHtmlRaw).toContain('http-equiv="Content-Security-Policy"');
+    expect(indexHtmlRaw).toContain("script-src 'self'");
+    expect(indexHtmlRaw).toContain("object-src 'none'");
+    expect(indexHtmlRaw).toContain("base-uri 'self'");
+    expect(indexHtmlRaw).not.toContain("unsafe-eval");
+  });
+
+  it("contains zero SAST anti-patterns and zero emojis across all frontend source files", () => {
+    const rawModules = import.meta.glob<string>("../**/*.{ts,tsx,css}", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    });
+    const entries = Object.entries(rawModules).filter(([p]) => !p.endsWith(".test.ts"));
+    expect(entries.length).toBeGreaterThanOrEqual(10);
+    const forbidden = [
+      /dangerouslySetInnerHTML/,
+      /\.innerHTML\b/,
+      /\beval\s*\(/,
+      /\bnew\s+Function\b/,
+      /\p{Extended_Pictographic}/u,
+    ];
+    for (const [filePath, text] of entries) {
+      for (const rx of forbidden) {
+        expect(rx.test(text), `Forbidden pattern ${rx} matched in ${filePath}`).toBe(false);
+      }
     }
   });
 });

@@ -17,6 +17,11 @@ export type EdgeRegionId = "us-east" | "eu-frankfurt" | "sg-asia" | "tyo-edge";
 export type IceTransportMode = "direct_ice_udp" | "turn_udp" | "turn_tls_443";
 export type SipCodecMode = "g711_ulaw" | "g722_wideband";
 export type GpuTierId = "h100_80gb" | "l40s_48gb";
+export type UtteranceProfileId =
+  | "english_conversational"
+  | "vietnamese_tonal"
+  | "mixed_code_switching"
+  | "hesitant_technical";
 
 export interface LatencyStage {
   key: string;
@@ -1346,6 +1351,320 @@ export function buildVoiceOpsScorecardJson(
       },
     },
     global_region_matrix: edge.region_matrix,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+// ---------------------------------------------------------------------------
+// 6. Semantic Turn-Taking Endpointing: Prosodic EOQ vs Fixed-Silence VAD (v3.0)
+// ---------------------------------------------------------------------------
+
+export interface SemanticEndpointingRequest {
+  utterance_profile?: UtteranceProfileId;
+  fixed_vad_silence_ms?: number;
+  semantic_eoq_threshold?: number;
+  prosodic_pitch_weight?: number;
+  syntactic_completeness_prob?: number;
+  pitch_fall_confidence?: number;
+  filler_hesitation_rate_pct?: number;
+  background_noise_snr_db?: number;
+}
+
+export interface ParetoPoint {
+  param_label: string;
+  param_value: number;
+  turn_latency_ms: number;
+  false_cutoff_pct: number;
+}
+
+export interface FixedVadSummary {
+  silence_timeout_ms: number;
+  turn_latency_ms: number;
+  false_cutoff_pct: number;
+  aggressive_250ms_latency_ms: number;
+  aggressive_250ms_cutoff_pct: number;
+  conservative_900ms_latency_ms: number;
+  conservative_900ms_cutoff_pct: number;
+}
+
+export interface SemanticEoqSummary {
+  eoq_threshold: number;
+  effective_pitch_prob: number;
+  effective_syntax_prob: number;
+  fused_eoq_prob: number;
+  turn_latency_ms: number;
+  false_cutoff_pct: number;
+  meets_target_pareto_zone: boolean;
+}
+
+export interface SemanticEndpointingResponse {
+  utterance_profile: UtteranceProfileId;
+  profile_label: string;
+  fixed_vad: FixedVadSummary;
+  semantic_eoq: SemanticEoqSummary;
+  cutoff_reduction_vs_250ms_pct: number;
+  latency_saved_vs_900ms_ms: number;
+  pareto_dominates_fixed_250ms: boolean;
+  pareto_dominates_fixed_900ms: boolean;
+  fixed_vad_curve: ParetoPoint[];
+  semantic_eoq_curve: ParetoPoint[];
+}
+
+export const UTTERANCE_PROFILES: readonly UtteranceProfileId[] = [
+  "english_conversational",
+  "vietnamese_tonal",
+  "mixed_code_switching",
+  "hesitant_technical",
+];
+
+interface UtteranceProfileMeta {
+  label: string;
+  thinkingPauseMs: number;
+  hesitationMult: number;
+  tonalAmbiguity: number;
+  lexicalAmbiguity: number;
+  modelLatencyMs: number;
+}
+
+const UTTERANCE_PROFILE_META: Record<UtteranceProfileId, UtteranceProfileMeta> = {
+  english_conversational: {
+    label: "English Conversational",
+    thinkingPauseMs: 360.0,
+    hesitationMult: 1.0,
+    tonalAmbiguity: 0.0,
+    lexicalAmbiguity: 0.0,
+    modelLatencyMs: 32.0,
+  },
+  vietnamese_tonal: {
+    label: "Vietnamese 6-Tone Lexical",
+    thinkingPauseMs: 390.0,
+    hesitationMult: 1.08,
+    tonalAmbiguity: 0.09,
+    lexicalAmbiguity: 0.01,
+    modelLatencyMs: 36.0,
+  },
+  mixed_code_switching: {
+    label: "Mixed EN/VI Technical Code-Switching",
+    thinkingPauseMs: 430.0,
+    hesitationMult: 1.22,
+    tonalAmbiguity: 0.06,
+    lexicalAmbiguity: 0.04,
+    modelLatencyMs: 42.0,
+  },
+  hesitant_technical: {
+    label: "Hesitant Technical Readback",
+    thinkingPauseMs: 480.0,
+    hesitationMult: 1.35,
+    tonalAmbiguity: 0.02,
+    lexicalAmbiguity: 0.02,
+    modelLatencyMs: 38.0,
+  },
+};
+
+const FIXED_VAD_SWEEP_MS: readonly number[] = [
+  150.0, 200.0, 250.0, 350.0, 450.0, 600.0, 750.0, 900.0, 1100.0,
+];
+
+const SEMANTIC_THRESH_SWEEP: readonly number[] = [0.5, 0.6, 0.7, 0.78, 0.85, 0.9, 0.94];
+
+function evalFixedVadPoint(
+  silenceMs: number,
+  profile: UtteranceProfileMeta,
+  fillerHesitationRatePct: number,
+  backgroundNoiseSnrDb: number
+): { turnLatencyMs: number; falseCutoffPct: number } {
+  const noiseFactor = 1.0 + Math.max(0.0, (20.0 - backgroundNoiseSnrDb) * 0.025);
+  const pauseDecay =
+    216.4 * (profile.thinkingPauseMs / 360.0) * (0.82 + fillerHesitationRatePct / 100.0);
+  const cutoffPct = clamp(
+    68.0 *
+      profile.hesitationMult *
+      noiseFactor *
+      Math.exp(-Math.max(0.0, silenceMs - 100.0) / Math.max(40.0, pauseDecay)),
+    0.5,
+    92.0
+  );
+  const snrExtraMs = Math.max(0.0, (18.0 - backgroundNoiseSnrDb) * 1.8);
+  const turnLatencyMs = silenceMs + 250.0 + snrExtraMs;
+  return { turnLatencyMs: r2(turnLatencyMs), falseCutoffPct: r2(cutoffPct) };
+}
+
+function evalSemanticEoqPoint(
+  eoqThreshold: number,
+  prosodicPitchWeight: number,
+  syntacticCompletenessProb: number,
+  pitchFallConfidence: number,
+  profile: UtteranceProfileMeta,
+  fillerHesitationRatePct: number,
+  backgroundNoiseSnrDb: number
+): {
+  effPitch: number;
+  effSyntax: number;
+  fusedEoq: number;
+  turnLatencyMs: number;
+  falseCutoffPct: number;
+} {
+  const effPitch = clamp(
+    pitchFallConfidence - profile.tonalAmbiguity * (0.5 + prosodicPitchWeight),
+    0.05,
+    0.99
+  );
+  const effSyntax = clamp(syntacticCompletenessProb - profile.lexicalAmbiguity, 0.05, 0.99);
+  const fusedEoq = clamp(
+    prosodicPitchWeight * effPitch + (1.0 - prosodicPitchWeight) * effSyntax,
+    0.05,
+    0.99
+  );
+
+  const thresholdWaitMs = 115.0 + (eoqThreshold - 0.5) * 210.0;
+  const uncertaintyHoldbackMs = Math.max(0.0, (eoqThreshold - fusedEoq) * 260.0);
+  const snrDelayMs = Math.max(0.0, (20.0 - backgroundNoiseSnrDb) * 1.4);
+  const turnLatencyMs =
+    profile.modelLatencyMs + thresholdWaitMs + uncertaintyHoldbackMs + snrDelayMs + 14.2;
+
+  const threshRisk = Math.max(0.0, (0.96 - eoqThreshold) * 6.8);
+  const tonalMismatch = profile.tonalAmbiguity * prosodicPitchWeight * 9.5;
+  const lexicalRisk = profile.lexicalAmbiguity * 12.0;
+  const noiseRisk = Math.max(0.0, (20.0 - backgroundNoiseSnrDb) * 0.14);
+  const hesitationRisk = (fillerHesitationRatePct / 18.0) * 0.45 * profile.hesitationMult;
+  const falseCutoffPct = clamp(
+    0.45 + threshRisk + tonalMismatch + lexicalRisk + noiseRisk + hesitationRisk,
+    0.3,
+    35.0
+  );
+
+  return {
+    effPitch: r3(effPitch),
+    effSyntax: r3(effSyntax),
+    fusedEoq: r3(fusedEoq),
+    turnLatencyMs: r2(turnLatencyMs),
+    falseCutoffPct: r2(falseCutoffPct),
+  };
+}
+
+export function simulateSemanticEndpointing(
+  input: SemanticEndpointingRequest = {}
+): SemanticEndpointingResponse {
+  const utteranceProfile: UtteranceProfileId = input.utterance_profile ?? "english_conversational";
+  const fixedVadSilenceMs = clamp(input.fixed_vad_silence_ms ?? 250.0, 150.0, 1200.0);
+  const semanticEoqThreshold = clamp(input.semantic_eoq_threshold ?? 0.78, 0.4, 0.95);
+  const prosodicPitchWeight = clamp(input.prosodic_pitch_weight ?? 0.3, 0.0, 0.6);
+  const syntacticCompletenessProb = clamp(input.syntactic_completeness_prob ?? 0.86, 0.1, 0.99);
+  const pitchFallConfidence = clamp(input.pitch_fall_confidence ?? 0.84, 0.1, 0.99);
+  const fillerHesitationRatePct = clamp(input.filler_hesitation_rate_pct ?? 18.0, 0.0, 50.0);
+  const backgroundNoiseSnrDb = clamp(input.background_noise_snr_db ?? 22.0, 5.0, 40.0);
+
+  const profile = UTTERANCE_PROFILE_META[utteranceProfile];
+
+  const fixedActive = evalFixedVadPoint(
+    fixedVadSilenceMs,
+    profile,
+    fillerHesitationRatePct,
+    backgroundNoiseSnrDb
+  );
+  const agg250 = evalFixedVadPoint(250.0, profile, fillerHesitationRatePct, backgroundNoiseSnrDb);
+  const cons900 = evalFixedVadPoint(900.0, profile, fillerHesitationRatePct, backgroundNoiseSnrDb);
+
+  const sem = evalSemanticEoqPoint(
+    semanticEoqThreshold,
+    prosodicPitchWeight,
+    syntacticCompletenessProb,
+    pitchFallConfidence,
+    profile,
+    fillerHesitationRatePct,
+    backgroundNoiseSnrDb
+  );
+
+  const fixedCurve: ParetoPoint[] = FIXED_VAD_SWEEP_MS.map((sMs) => {
+    const pt = evalFixedVadPoint(sMs, profile, fillerHesitationRatePct, backgroundNoiseSnrDb);
+    return {
+      param_label: `${Math.round(sMs)}ms`,
+      param_value: sMs,
+      turn_latency_ms: pt.turnLatencyMs,
+      false_cutoff_pct: pt.falseCutoffPct,
+    };
+  });
+
+  const semanticCurve: ParetoPoint[] = SEMANTIC_THRESH_SWEEP.map((th) => {
+    const pt = evalSemanticEoqPoint(
+      th,
+      prosodicPitchWeight,
+      syntacticCompletenessProb,
+      pitchFallConfidence,
+      profile,
+      fillerHesitationRatePct,
+      backgroundNoiseSnrDb
+    );
+    return {
+      param_label: `p=${th.toFixed(2)}`,
+      param_value: th,
+      turn_latency_ms: pt.turnLatencyMs,
+      false_cutoff_pct: pt.falseCutoffPct,
+    };
+  });
+
+  const cutoffReductionVs250 = r2(Math.max(0.0, agg250.falseCutoffPct - sem.falseCutoffPct));
+  const latencySavedVs900 = r2(Math.max(0.0, cons900.turnLatencyMs - sem.turnLatencyMs));
+  const dom250 =
+    sem.turnLatencyMs < agg250.turnLatencyMs && sem.falseCutoffPct < agg250.falseCutoffPct;
+  const dom900 =
+    sem.turnLatencyMs < cons900.turnLatencyMs && sem.falseCutoffPct <= cons900.falseCutoffPct + 2.0;
+
+  return {
+    utterance_profile: utteranceProfile,
+    profile_label: profile.label,
+    fixed_vad: {
+      silence_timeout_ms: r2(fixedVadSilenceMs),
+      turn_latency_ms: fixedActive.turnLatencyMs,
+      false_cutoff_pct: fixedActive.falseCutoffPct,
+      aggressive_250ms_latency_ms: agg250.turnLatencyMs,
+      aggressive_250ms_cutoff_pct: agg250.falseCutoffPct,
+      conservative_900ms_latency_ms: cons900.turnLatencyMs,
+      conservative_900ms_cutoff_pct: cons900.falseCutoffPct,
+    },
+    semantic_eoq: {
+      eoq_threshold: r2(semanticEoqThreshold),
+      effective_pitch_prob: sem.effPitch,
+      effective_syntax_prob: sem.effSyntax,
+      fused_eoq_prob: sem.fusedEoq,
+      turn_latency_ms: sem.turnLatencyMs,
+      false_cutoff_pct: sem.falseCutoffPct,
+      meets_target_pareto_zone: sem.turnLatencyMs <= 300.0 && sem.falseCutoffPct <= 3.5,
+    },
+    cutoff_reduction_vs_250ms_pct: cutoffReductionVs250,
+    latency_saved_vs_900ms_ms: latencySavedVs900,
+    pareto_dominates_fixed_250ms: dom250,
+    pareto_dominates_fixed_900ms: dom900,
+    fixed_vad_curve: fixedCurve,
+    semantic_eoq_curve: semanticCurve,
+  };
+}
+
+export function buildEndpointingPolicyJson(res: SemanticEndpointingResponse): string {
+  const payload = {
+    schema: "aether.voice.endpointing.v3",
+    utterance_profile: res.utterance_profile,
+    profile_label: res.profile_label,
+    neural_semantic_eoq: {
+      classifier: "aether-eoq-transformer-prosody-v3",
+      eoq_confidence_threshold: res.semantic_eoq.eoq_threshold,
+      fused_eoq_probability: res.semantic_eoq.fused_eoq_prob,
+      effective_syntax_probability: res.semantic_eoq.effective_syntax_prob,
+      effective_pitch_probability: res.semantic_eoq.effective_pitch_prob,
+      speculative_kv_prefill: true,
+      expected_turn_latency_ms: res.semantic_eoq.turn_latency_ms,
+      expected_false_cutoff_pct: res.semantic_eoq.false_cutoff_pct,
+      meets_pareto_target: res.semantic_eoq.meets_target_pareto_zone,
+    },
+    baseline_fixed_vad_comparison: {
+      active_silence_timeout_ms: res.fixed_vad.silence_timeout_ms,
+      aggressive_250ms_cutoff_pct: res.fixed_vad.aggressive_250ms_cutoff_pct,
+      conservative_900ms_latency_ms: res.fixed_vad.conservative_900ms_latency_ms,
+      cutoff_reduction_vs_250ms_pct: res.cutoff_reduction_vs_250ms_pct,
+      latency_saved_vs_900ms_ms: res.latency_saved_vs_900ms_ms,
+      pareto_dominates_250ms: res.pareto_dominates_fixed_250ms,
+      pareto_dominates_900ms: res.pareto_dominates_fixed_900ms,
+    },
   };
   return JSON.stringify(payload, null, 2);
 }

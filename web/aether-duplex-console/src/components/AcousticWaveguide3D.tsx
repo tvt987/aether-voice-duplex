@@ -636,3 +636,5 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
     </div>
   );
 };
+
+export default AcousticWaveguide3D;

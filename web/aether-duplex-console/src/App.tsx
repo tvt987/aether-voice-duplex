@@ -1,18 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { DuplexAudioSynthesizer } from "./audio/duplexAudioSynth";
-import { AcousticWaveguide3D, type CameraPreset } from "./components/AcousticWaveguide3D";
-import { EdgeRttComparatorSvg, UnitEconomicsComparatorSvg } from "./components/EdgeMediaRouterSvg";
-import { LatencyWaterfallSvg } from "./components/LatencyWaterfallSvg";
-import { FadeEnvelopeSvg, NetEqJitterChartSvg } from "./components/NetEqJitterSvg";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import type { DuplexAudioSynthesizer } from "./audio/duplexAudioSynth";
+import type { CameraPreset } from "./components/AcousticWaveguide3D";
+import { StudioSkeleton } from "./components/StudioSkeleton";
 import {
-  buildLiveKitAgentJsonConfig,
-  buildLiveKitSipTrunkYaml,
-  buildVoiceOpsScorecardJson,
-  buildWebRtcSdpFragment,
-  EDGE_REGIONS,
   evaluateSlaGate,
   simulateBargeIn,
-  simulateEdgeMediaEconomics,
   simulateLatencyWaterfall,
   simulateWebRtcJitter,
   type EdgeRegionId,
@@ -23,31 +15,15 @@ import {
 } from "./engines/duplexEngine";
 import { TRANSLATIONS, type Locale } from "./i18n/translations";
 
-type WorkbenchTab = "ARENA" | "NETEQ" | "SLA" | "EDGE";
+const AcousticWaveguide3D = lazy(() => import("./components/AcousticWaveguide3D"));
+const LatencyWaterfallSvg = lazy(() => import("./components/LatencyWaterfallSvg"));
+const FadeEnvelopeSvg = lazy(() => import("./components/FadeEnvelopeSvg"));
+const NetEqLabPanel = lazy(() => import("./components/NetEqLabPanel"));
+const SlaGatePanel = lazy(() => import("./components/SlaGatePanel"));
+const EdgeMediaRouterPanel = lazy(() => import("./components/EdgeMediaRouterPanel"));
+const SemanticEndpointingPanel = lazy(() => import("./components/SemanticEndpointingPanel"));
 
-interface NetworkPreset {
-  label: string;
-  jitter: number;
-  loss: number;
-  burst: number;
-  rtt: number;
-}
-
-const NETWORK_PRESETS: NetworkPreset[] = [
-  { label: "FIBER STUDIO", jitter: 8, loss: 0.2, burst: 1.0, rtt: 18 },
-  { label: "OFFICE WIFI", jitter: 22, loss: 1.5, burst: 1.3, rtt: 34 },
-  { label: "4G LTE COMMUTER", jitter: 52, loss: 5.5, burst: 1.8, rtt: 78 },
-  { label: "CONGESTED 3G", jitter: 96, loss: 11.5, burst: 2.6, rtt: 165 },
-];
-
-const REGION_SHORT_LABELS: Record<EdgeRegionId, string> = {
-  "us-east": "US-EAST (ASHBURN)",
-  "eu-frankfurt": "EU-FRANKFURT",
-  "sg-asia": "SG-ASIA (SINGAPORE)",
-  "tyo-edge": "TYO-EDGE (TOKYO)",
-};
-
-const CALL_PRESETS = [250, 1000, 2500, 5000] as const;
+type WorkbenchTab = "ARENA" | "NETEQ" | "SLA" | "EDGE" | "EOQ";
 
 export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>("en");
@@ -91,11 +67,11 @@ export const App: React.FC = () => {
   const t = TRANSLATIONS[locale];
 
   useEffect(() => {
-    const synth = new DuplexAudioSynthesizer();
-    synthRef.current = synth;
     return () => {
-      synth.dispose();
-      synthRef.current = null;
+      if (synthRef.current) {
+        synthRef.current.dispose();
+        synthRef.current = null;
+      }
     };
   }, []);
 
@@ -174,58 +150,18 @@ export const App: React.FC = () => {
     ]
   );
 
-  const edgeEcon = useMemo(
-    () =>
-      simulateEdgeMediaEconomics({
-        caller_region: callerRegion,
-        sfu_region: sfuRegion,
-        ice_transport: iceTransport,
-        turn_fallback_pct: turnFallbackPct,
-        pstn_sip_enabled: pstnSipEnabled,
-        sip_codec: sipCodec,
-        concurrent_calls: concurrentCalls,
-        gpu_tier: gpuTier,
-        utilization_target_pct: utilizationTargetPct,
-        opus_fec_enabled: opusFecEnabled,
-        jitter_ms: jitterMs,
-        packet_loss_pct: packetLossPct,
-      }),
-    [
-      callerRegion,
-      sfuRegion,
-      iceTransport,
-      turnFallbackPct,
-      pstnSipEnabled,
-      sipCodec,
-      concurrentCalls,
-      gpuTier,
-      utilizationTargetPct,
-      opusFecEnabled,
-      jitterMs,
-      packetLossPct,
-    ]
-  );
-
-  const sdpText = useMemo(() => buildWebRtcSdpFragment(slaAudit.recommended_config), [slaAudit]);
-  const livekitJson = useMemo(() => buildLiveKitAgentJsonConfig(slaAudit), [slaAudit]);
-  const sipTrunkYaml = useMemo(
-    () => buildLiveKitSipTrunkYaml(edgeEcon, slaAudit),
-    [edgeEcon, slaAudit]
-  );
-  const voiceOpsJson = useMemo(
-    () => buildVoiceOpsScorecardJson(edgeEcon, slaAudit),
-    [edgeEcon, slaAudit]
-  );
-
-  const handleToggleAudio = () => {
-    if (!synthRef.current) return;
-    if (audioEnabled) {
+  const handleToggleAudio = async () => {
+    if (audioEnabled && synthRef.current) {
       synthRef.current.stop();
       setAudioEnabled(false);
-    } else {
-      const started = synthRef.current.start();
-      setAudioEnabled(started);
+      return;
     }
+    if (!synthRef.current) {
+      const mod = await import("./audio/duplexAudioSynth");
+      synthRef.current = new mod.DuplexAudioSynthesizer();
+    }
+    const started = synthRef.current.start();
+    setAudioEnabled(started);
   };
 
   const handleFireBargeIn = () => {
@@ -366,7 +302,7 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* 4 Workbench Tabs */}
+      {/* 5 Workbench Tabs */}
       <nav className="workbench-tabs" role="tablist" aria-label="Workbench Modules">
         <button
           type="button"
@@ -404,6 +340,15 @@ export const App: React.FC = () => {
         >
           {t.tab04}
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "EOQ"}
+          className={`tab-btn ${activeTab === "EOQ" ? "active" : ""}`}
+          onClick={() => setActiveTab("EOQ")}
+        >
+          {t.tab05}
+        </button>
       </nav>
 
       {/* TAB 01: 3D WAVEGUIDE & 50MS BARGE-IN ARENA */}
@@ -417,7 +362,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className={`btn-studio ${audioEnabled ? "active-emerald" : ""}`}
-                onClick={handleToggleAudio}
+                onClick={() => void handleToggleAudio()}
               >
                 {audioEnabled ? t.audioLive : t.audioMuted}
               </button>
@@ -444,17 +389,19 @@ export const App: React.FC = () => {
           </div>
 
           <div className="arena-grid">
-            <AcousticWaveguide3D
-              mode={mode}
-              bargeIn={bargeIn}
-              bargeInNonce={bargeInNonce}
-              mosScore={sessionMos}
-              jitterMs={jitterMs}
-              cameraPreset={cameraPreset}
-              onCameraPresetChange={setCameraPreset}
-              onFireBargeIn={handleFireBargeIn}
-              t={t}
-            />
+            <Suspense fallback={<StudioSkeleton label={t.loadingModule} height={496} />}>
+              <AcousticWaveguide3D
+                mode={mode}
+                bargeIn={bargeIn}
+                bargeInNonce={bargeInNonce}
+                mosScore={sessionMos}
+                jitterMs={jitterMs}
+                cameraPreset={cameraPreset}
+                onCameraPresetChange={setCameraPreset}
+                onFireBargeIn={handleFireBargeIn}
+                t={t}
+              />
+            </Suspense>
 
             <aside className="rack-panel">
               <div className="panel-header-row">
@@ -575,763 +522,96 @@ export const App: React.FC = () => {
           </div>
 
           <div className="two-col-grid">
-            <LatencyWaterfallSvg waterfall={waterfall} t={t} />
-            <FadeEnvelopeSvg bargeIn={bargeIn} t={t} />
+            <Suspense fallback={<StudioSkeleton label={t.loadingModule} height={260} />}>
+              <LatencyWaterfallSvg waterfall={waterfall} t={t} />
+            </Suspense>
+            <Suspense fallback={<StudioSkeleton label={t.loadingModule} height={260} />}>
+              <FadeEnvelopeSvg bargeIn={bargeIn} t={t} />
+            </Suspense>
           </div>
         </>
       )}
 
-      {/* TAB 02: WEBRTC NETEQ JITTER BUFFER & OPUS FEC LAB */}
+      {/* TAB 02: WEBRTC NETEQ JITTER BUFFER & OPUS FEC LAB (LAZY) */}
       {activeTab === "NETEQ" && (
-        <div className="lab-grid">
-          <aside className="rack-panel">
-            <div className="panel-header-row">
-              <div>
-                <div className="panel-eyebrow">{t.neteqCtrlEyebrow}</div>
-                <div className="panel-title">{t.neteqCtrlTitle}</div>
-              </div>
-            </div>
-
-            <div className="preset-row">
-              {NETWORK_PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  className="preset-btn"
-                  onClick={() => {
-                    setJitterMs(p.jitter);
-                    setPacketLossPct(p.loss);
-                    setBurstRatio(p.burst);
-                    setNetworkRttMs(p.rtt);
-                  }}
-                >
-                  {p.label} ({p.jitter}ms / {p.loss}%)
-                </button>
-              ))}
-            </div>
-
-            <div className="param-list">
-              <label className="param-item">
-                <div className="param-top">
-                  <span className="param-label">{t.sliderJitter}</span>
-                  <span className="param-val">{jitterMs} ms</span>
-                </div>
-                <input
-                  type="range"
-                  className="studio-range"
-                  min={5}
-                  max={120}
-                  step={1}
-                  value={jitterMs}
-                  onChange={(e) => setJitterMs(Number(e.target.value))}
-                />
-              </label>
-
-              <label className="param-item">
-                <div className="param-top">
-                  <span className="param-label">{t.sliderLoss}</span>
-                  <span className="param-val">{packetLossPct.toFixed(1)}%</span>
-                </div>
-                <input
-                  type="range"
-                  className="studio-range range-amber"
-                  min={0}
-                  max={15}
-                  step={0.5}
-                  value={packetLossPct}
-                  onChange={(e) => setPacketLossPct(Number(e.target.value))}
-                />
-              </label>
-
-              <label className="param-item">
-                <div className="param-top">
-                  <span className="param-label">{t.sliderBurst}</span>
-                  <span className="param-val">{burstRatio.toFixed(1)}x</span>
-                </div>
-                <input
-                  type="range"
-                  className="studio-range range-amber"
-                  min={1.0}
-                  max={4.0}
-                  step={0.1}
-                  value={burstRatio}
-                  onChange={(e) => setBurstRatio(Number(e.target.value))}
-                />
-              </label>
-
-              <label className="param-item">
-                <div className="param-top">
-                  <span className="param-label">{t.sliderRtt}</span>
-                  <span className="param-val">{networkRttMs} ms</span>
-                </div>
-                <input
-                  type="range"
-                  className="studio-range"
-                  min={10}
-                  max={300}
-                  step={2}
-                  value={networkRttMs}
-                  onChange={(e) => setNetworkRttMs(Number(e.target.value))}
-                />
-              </label>
-            </div>
-
-            <button
-              type="button"
-              className={`btn-studio ${opusFecEnabled ? "active-emerald" : "active-amber"}`}
-              onClick={() => setOpusFecEnabled((v) => !v)}
-            >
-              OPUS IN-BAND FEC (useinbandfec={opusFecEnabled ? "1" : "0"}) //{" "}
-              {opusFecEnabled ? t.opusFecEnabled : t.opusFecDisabled}
-            </button>
-
-            <div className="aec-meter-grid">
-              <div className="mini-stat">
-                <span className="mini-stat-label">{t.statFecEff}</span>
-                <span className="mini-stat-val tele-emerald">{jitterSim.fec_recovery_efficiency_pct.toFixed(1)}%</span>
-              </div>
-              <div className="mini-stat">
-                <span className="mini-stat-label">{t.statLateUnderruns}</span>
-                <span className={`mini-stat-val ${jitterSim.late_discard_pct <= 0.5 ? "tele-cyan" : "tele-crimson"}`}>
-                  {jitterSim.late_discard_pct.toFixed(2)}%
-                </span>
-              </div>
-              <div className="mini-stat">
-                <span className="mini-stat-label">{t.statMosNoFec}</span>
-                <span className="mini-stat-val tele-amber">{jitterSim.mos_without_fec.toFixed(2)}</span>
-              </div>
-              <div className="mini-stat">
-                <span className="mini-stat-label">{t.statFecLift}</span>
-                <span className="mini-stat-val tele-emerald">+{jitterSim.mos_gain_from_fec.toFixed(2)}</span>
-              </div>
-            </div>
-          </aside>
-
-          <section style={{ display: "flex", flexDirection: "column", gap: "14px", minWidth: 0 }}>
-            <div className="kpi-strip-4">
-              <div className="mini-stat">
-                <span className="mini-stat-label">{t.kpiTargetDepth}</span>
-                <span className="mini-stat-val tele-cyan">
-                  {jitterSim.target_buffer_ms.toFixed(1)} ms ({jitterSim.buffer_frames}f)
-                </span>
-              </div>
-              <div className="mini-stat">
-                <span className="mini-stat-label">{t.kpiFecRecovered}</span>
-                <span className="mini-stat-val tele-emerald">{jitterSim.fec_recovered_pct.toFixed(2)}%</span>
-              </div>
-              <div className="mini-stat">
-                <span className="mini-stat-label">{t.kpiPlcConcealed}</span>
-                <span className={`mini-stat-val ${jitterSim.plc_concealed_pct <= 2 ? "tele-amber" : "tele-crimson"}`}>
-                  {jitterSim.plc_concealed_pct.toFixed(2)}%
-                </span>
-              </div>
-              <div className="mini-stat">
-                <span className="mini-stat-label">{t.kpiTransportMos}</span>
-                <span className={`mini-stat-val ${jitterSim.mos_score >= 3.8 ? "tele-emerald" : "tele-amber"}`}>
-                  {jitterSim.mos_score.toFixed(2)} (R={jitterSim.r_factor.toFixed(0)})
-                </span>
-              </div>
-            </div>
-
-            <NetEqJitterChartSvg jitter={jitterSim} t={t} />
-
-            <div className="rack-panel">
-              <div className="panel-header-row">
-                <div>
-                  <div className="panel-eyebrow">{t.rtpLogEyebrow}</div>
-                  <div className="panel-title">{t.rtpLogTitle}</div>
-                </div>
-                <span className="hud-badge badge-cyan">
-                  {t.effectiveDelivery} {jitterSim.effective_delivered_pct.toFixed(2)}%
-                </span>
-              </div>
-              <div className="table-wrap">
-                <table className="studio-table">
-                  <thead>
-                    <tr>
-                      <th>{t.colRtpSeq}</th>
-                      <th>{t.colTimeMs}</th>
-                      <th>{t.colArrivalJitter}</th>
-                      <th>{t.colNeteqDepth}</th>
-                      <th>{t.colRecoveryStatus}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {jitterSim.timeline.map((row) => (
-                      <tr key={row.seq}>
-                        <td>#{row.seq}</td>
-                        <td>{row.timestamp_ms} ms</td>
-                        <td>{row.arrival_jitter_ms.toFixed(2)} ms</td>
-                        <td>{row.buffer_depth_ms.toFixed(2)} ms</td>
-                        <td
-                          className={
-                            row.status === "DELIVERED"
-                              ? "tele-cyan"
-                              : row.status === "FEC_RECOVERED"
-                                ? "tele-emerald"
-                                : row.status === "PLC_CONCEALED"
-                                  ? "tele-amber"
-                                  : "tele-crimson"
-                          }
-                        >
-                          {row.status}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-        </div>
+        <Suspense fallback={<StudioSkeleton label={t.loadingModule} height={520} />}>
+          <NetEqLabPanel
+            t={t}
+            jitterMs={jitterMs}
+            packetLossPct={packetLossPct}
+            burstRatio={burstRatio}
+            networkRttMs={networkRttMs}
+            opusFecEnabled={opusFecEnabled}
+            jitterSim={jitterSim}
+            onSetJitterMs={setJitterMs}
+            onSetPacketLossPct={setPacketLossPct}
+            onSetBurstRatio={setBurstRatio}
+            onSetNetworkRttMs={setNetworkRttMs}
+            onToggleOpusFec={() => setOpusFecEnabled((v) => !v)}
+          />
+        </Suspense>
       )}
 
-      {/* TAB 03: PRODUCTION TELEMETRY SLA GATE & WEBRTC CONFIG EXPORT */}
+      {/* TAB 03: PRODUCTION TELEMETRY SLA GATE & WEBRTC CONFIG EXPORT (LAZY) */}
       {activeTab === "SLA" && (
-        <>
-          <div className="sla-banner">
-            <div className="sla-score-wrap">
-              <div className={`sla-big-score ${slaColorClass}`}>{slaAudit.score_pct.toFixed(1)}</div>
-              <div>
-                <div className="panel-eyebrow">{t.slaGateEyebrow}</div>
-                <div className="panel-title">
-                  {t.slaStatusPrefix} {slaAudit.overall_status} // {slaAudit.passed_gates} {t.slaOf}{" "}
-                  {slaAudit.total_gates} {t.slaSatisfied}
-                </div>
-              </div>
-            </div>
-
-            <div className="transport-group">
-              <button type="button" className="btn-studio active-emerald" onClick={applySlaPassBaseline}>
-                {t.btnApplyBaseline}
-              </button>
-              <button type="button" className="btn-studio active-amber" onClick={injectCascadedEchoFault}>
-                {t.btnInjectFault}
-              </button>
-            </div>
-          </div>
-
-          <div className="sla-grid">
-            {slaAudit.checks.map((check) => (
-              <div key={check.id} className={`sla-card ${check.passed ? "pass" : "fail"}`}>
-                <div className="sla-card-top">
-                  <span className="sla-card-title">{check.label}</span>
-                  <span className={`hud-badge ${check.passed ? "badge-emerald" : "badge-crimson"}`}>
-                    {check.passed ? "PASS" : "FAIL"}
-                  </span>
-                </div>
-                <div className="sla-numbers">
-                  <span>
-                    {t.slaActual}{" "}
-                    <strong className={check.passed ? "tele-emerald" : "tele-crimson"}>
-                      {check.actual.toFixed(check.unit === "MOS" ? 2 : 1)} {check.unit}
-                    </strong>
-                  </span>
-                  <span>
-                    {t.slaTarget}{" "}
-                    <strong>
-                      {check.comparator} {check.threshold} {check.unit}
-                    </strong>
-                  </span>
-                  <span>
-                    {t.slaMargin}{" "}
-                    <strong className={check.margin >= 0 ? "tele-cyan" : "tele-crimson"}>
-                      {check.margin >= 0 ? "+" : ""}
-                      {check.margin.toFixed(check.unit === "MOS" ? 2 : 1)} {check.unit}
-                    </strong>
-                  </span>
-                </div>
-                <div className="sla-remediation">{check.remediation}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="two-col-grid">
-            <div className="rack-panel">
-              <div className="panel-header-row">
-                <div>
-                  <div className="panel-eyebrow">{t.sdpEyebrow}</div>
-                  <div className="panel-title">{t.sdpTitle}</div>
-                </div>
-                <div className="transport-group">
-                  <button
-                    type="button"
-                    className="btn-studio"
-                    onClick={() => void handleCopyText("WEBRTC SDP", sdpText)}
-                  >
-                    {t.copySdp}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-studio"
-                    onClick={() => handleDownloadFile("aether-webrtc-opus.sdp", sdpText, "text/plain")}
-                  >
-                    {t.exportSdp}
-                  </button>
-                </div>
-              </div>
-              <pre className="code-export-box">{sdpText}</pre>
-            </div>
-
-            <div className="rack-panel">
-              <div className="panel-header-row">
-                <div>
-                  <div className="panel-eyebrow">{t.livekitEyebrow}</div>
-                  <div className="panel-title">{t.livekitTitle}</div>
-                </div>
-                <div className="transport-group">
-                  <button
-                    type="button"
-                    className="btn-studio"
-                    onClick={() => void handleCopyText("LIVEKIT JSON", livekitJson)}
-                  >
-                    {t.copyJson}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-studio"
-                    onClick={() =>
-                      handleDownloadFile("aether-livekit-agent.json", livekitJson, "application/json")
-                    }
-                  >
-                    {t.exportJson}
-                  </button>
-                </div>
-              </div>
-              <pre className="code-export-box">{livekitJson}</pre>
-            </div>
-          </div>
-
-          {copyFeedback && (
-            <div className="hud-badge badge-emerald" style={{ alignSelf: "flex-end" }}>
-              {copyFeedback}
-            </div>
-          )}
-        </>
+        <Suspense fallback={<StudioSkeleton label={t.loadingModule} height={520} />}>
+          <SlaGatePanel
+            t={t}
+            slaAudit={slaAudit}
+            slaColorClass={slaColorClass}
+            copyFeedback={copyFeedback}
+            onApplyBaseline={applySlaPassBaseline}
+            onInjectFault={injectCascadedEchoFault}
+            onCopyText={(label, content) => void handleCopyText(label, content)}
+            onDownloadFile={handleDownloadFile}
+          />
+        </Suspense>
       )}
 
-      {/* TAB 04: SIP / WEBRTC TURN RELAY & GLOBAL EDGE MEDIA ROUTER */}
+      {/* TAB 04: SIP / WEBRTC TURN RELAY & GLOBAL EDGE MEDIA ROUTER (LAZY) */}
       {activeTab === "EDGE" && (
-        <>
-          <div className="lab-grid">
-            <aside className="rack-panel">
-              <div className="panel-header-row">
-                <div>
-                  <div className="panel-eyebrow">{t.edgeCtrlEyebrow}</div>
-                  <div className="panel-title">{t.edgeCtrlTitle}</div>
-                </div>
-                <span
-                  className={`hud-badge ${
-                    sfuRegion === edgeEcon.optimal_sfu_region ? "badge-emerald" : "badge-amber"
-                  }`}
-                >
-                  {sfuRegion === edgeEcon.optimal_sfu_region
-                    ? t.optimalPopBadge
-                    : t.suboptimalPopBadge}
-                </span>
-              </div>
+        <Suspense fallback={<StudioSkeleton label={t.loadingModule} height={580} />}>
+          <EdgeMediaRouterPanel
+            t={t}
+            slaAudit={slaAudit}
+            opusFecEnabled={opusFecEnabled}
+            jitterMs={jitterMs}
+            packetLossPct={packetLossPct}
+            callerRegion={callerRegion}
+            sfuRegion={sfuRegion}
+            iceTransport={iceTransport}
+            turnFallbackPct={turnFallbackPct}
+            pstnSipEnabled={pstnSipEnabled}
+            sipCodec={sipCodec}
+            concurrentCalls={concurrentCalls}
+            gpuTier={gpuTier}
+            utilizationTargetPct={utilizationTargetPct}
+            copyFeedback={copyFeedback}
+            onSetCallerRegion={setCallerRegion}
+            onSetSfuRegion={setSfuRegion}
+            onSetIceTransport={setIceTransport}
+            onSetTurnFallbackPct={setTurnFallbackPct}
+            onTogglePstnSip={() => setPstnSipEnabled((v) => !v)}
+            onSetSipCodec={setSipCodec}
+            onSetConcurrentCalls={setConcurrentCalls}
+            onSetGpuTier={setGpuTier}
+            onSetUtilizationTargetPct={setUtilizationTargetPct}
+            onCopyText={(label, content) => void handleCopyText(label, content)}
+            onDownloadFile={handleDownloadFile}
+          />
+        </Suspense>
+      )}
 
-              <div className="field-group">
-                <div className="field-label-row">
-                  <span>{t.callerOriginLabel}</span>
-                </div>
-                <div className="chip-grid-2">
-                  {EDGE_REGIONS.map((rid) => (
-                    <button
-                      key={`caller-${rid}`}
-                      type="button"
-                      className={`chip-btn ${callerRegion === rid ? "active" : ""}`}
-                      onClick={() => setCallerRegion(rid)}
-                    >
-                      {REGION_SHORT_LABELS[rid]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="field-group">
-                <div className="field-label-row">
-                  <span>{t.sfuPlacementLabel}</span>
-                  {sfuRegion !== edgeEcon.optimal_sfu_region && (
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={() => setSfuRegion(edgeEcon.optimal_sfu_region)}
-                    >
-                      {t.snapOptimalPop}
-                    </button>
-                  )}
-                </div>
-                <div className="chip-grid-2">
-                  {EDGE_REGIONS.map((rid) => (
-                    <button
-                      key={`sfu-${rid}`}
-                      type="button"
-                      className={`chip-btn ${sfuRegion === rid ? "active-emerald" : ""}`}
-                      onClick={() => setSfuRegion(rid)}
-                    >
-                      {REGION_SHORT_LABELS[rid]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="field-group">
-                <div className="field-label-row">
-                  <span>{t.iceTransportLabel}</span>
-                </div>
-                <div className="param-list" style={{ gap: "6px" }}>
-                  <button
-                    type="button"
-                    className={`chip-btn ${iceTransport === "direct_ice_udp" ? "active-emerald" : ""}`}
-                    onClick={() => setIceTransport("direct_ice_udp")}
-                  >
-                    {t.iceDirect}
-                  </button>
-                  <button
-                    type="button"
-                    className={`chip-btn ${iceTransport === "turn_udp" ? "active-amber" : ""}`}
-                    onClick={() => setIceTransport("turn_udp")}
-                  >
-                    {t.iceTurnUdp}
-                  </button>
-                  <button
-                    type="button"
-                    className={`chip-btn ${iceTransport === "turn_tls_443" ? "active-amber" : ""}`}
-                    onClick={() => setIceTransport("turn_tls_443")}
-                  >
-                    {t.iceTurnTls}
-                  </button>
-                </div>
-              </div>
-
-              {iceTransport === "direct_ice_udp" && (
-                <label className="param-item">
-                  <div className="param-top">
-                    <span className="param-label">{t.sliderTurnFallback}</span>
-                    <span className="param-val">{turnFallbackPct}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    className="studio-range range-amber"
-                    min={0}
-                    max={60}
-                    step={2}
-                    value={turnFallbackPct}
-                    onChange={(e) => setTurnFallbackPct(Number(e.target.value))}
-                  />
-                </label>
-              )}
-
-              <div className="field-group">
-                <div className="field-label-row">
-                  <span>{t.pstnBridgeLabel}</span>
-                </div>
-                <button
-                  type="button"
-                  className={`btn-studio ${pstnSipEnabled ? "active-amber" : "active-emerald"}`}
-                  onClick={() => setPstnSipEnabled((v) => !v)}
-                >
-                  {pstnSipEnabled ? t.pstnEnabledBtn : t.pstnDisabledBtn}
-                </button>
-              </div>
-
-              {pstnSipEnabled && (
-                <div className="field-group">
-                  <div className="field-label-row">
-                    <span>{t.sipCodecLabel}</span>
-                  </div>
-                  <div className="param-list" style={{ gap: "6px" }}>
-                    <button
-                      type="button"
-                      className={`chip-btn ${sipCodec === "g711_ulaw" ? "active-amber" : ""}`}
-                      onClick={() => setSipCodec("g711_ulaw")}
-                    >
-                      {t.sipG711}
-                    </button>
-                    <button
-                      type="button"
-                      className={`chip-btn ${sipCodec === "g722_wideband" ? "active" : ""}`}
-                      onClick={() => setSipCodec("g722_wideband")}
-                    >
-                      {t.sipG722}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="panel-header-row" style={{ marginTop: "4px" }}>
-                <div>
-                  <div className="panel-eyebrow">{t.clusterSizingEyebrow}</div>
-                  <div className="panel-title">{t.clusterSizingTitle}</div>
-                </div>
-              </div>
-
-              <div className="preset-row">
-                {CALL_PRESETS.map((calls) => (
-                  <button
-                    key={calls}
-                    type="button"
-                    className={`chip-btn ${concurrentCalls === calls ? "active" : ""}`}
-                    onClick={() => setConcurrentCalls(calls)}
-                  >
-                    {calls.toLocaleString()} CALLS
-                  </button>
-                ))}
-              </div>
-
-              <div className="param-list">
-                <label className="param-item">
-                  <div className="param-top">
-                    <span className="param-label">{t.sliderConcurrentCalls}</span>
-                    <span className="param-val">{concurrentCalls.toLocaleString()}</span>
-                  </div>
-                  <input
-                    type="range"
-                    className="studio-range"
-                    min={100}
-                    max={5000}
-                    step={50}
-                    value={concurrentCalls}
-                    onChange={(e) => setConcurrentCalls(Number(e.target.value))}
-                  />
-                </label>
-
-                <div className="field-group">
-                  <div className="field-label-row">
-                    <span>{t.gpuTierLabel}</span>
-                  </div>
-                  <div className="chip-grid-2">
-                    <button
-                      type="button"
-                      className={`chip-btn ${gpuTier === "h100_80gb" ? "active-emerald" : ""}`}
-                      onClick={() => setGpuTier("h100_80gb")}
-                    >
-                      H100 80GB (36/GPU)
-                    </button>
-                    <button
-                      type="button"
-                      className={`chip-btn ${gpuTier === "l40s_48gb" ? "active" : ""}`}
-                      onClick={() => setGpuTier("l40s_48gb")}
-                    >
-                      L40S 48GB (18/GPU)
-                    </button>
-                  </div>
-                </div>
-
-                <label className="param-item">
-                  <div className="param-top">
-                    <span className="param-label">{t.sliderUtilTarget}</span>
-                    <span className="param-val">{utilizationTargetPct}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    className="studio-range range-emerald"
-                    min={50}
-                    max={88}
-                    step={2}
-                    value={utilizationTargetPct}
-                    onChange={(e) => setUtilizationTargetPct(Number(e.target.value))}
-                  />
-                </label>
-              </div>
-            </aside>
-
-            <section style={{ display: "flex", flexDirection: "column", gap: "14px", minWidth: 0 }}>
-              <div className="kpi-strip-4">
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{t.kpiEdgeRtt}</span>
-                  <span
-                    className={`mini-stat-val ${
-                      edgeEcon.meets_150ms_edge_budget ? "tele-cyan" : "tele-crimson"
-                    }`}
-                  >
-                    {edgeEcon.total_edge_rtt_ms.toFixed(0)} ms
-                  </span>
-                </div>
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{t.kpiNativeCost1k}</span>
-                  <span className="mini-stat-val tele-emerald">
-                    ${edgeEcon.native_s2s.total_cost_per_1k_min_usd.toFixed(2)}
-                  </span>
-                </div>
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{t.kpiCascadedCost1k}</span>
-                  <span className="mini-stat-val tele-amber">
-                    ${edgeEcon.cascaded.total_cost_per_1k_min_usd.toFixed(2)}
-                  </span>
-                </div>
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{t.kpiUnitSavings}</span>
-                  <span className="mini-stat-val tele-emerald">
-                    -${edgeEcon.savings_per_1k_min_usd.toFixed(2)} ({edgeEcon.savings_pct.toFixed(1)}%)
-                  </span>
-                </div>
-              </div>
-
-              <div className="kpi-strip-4">
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{t.kpiNativeCluster}</span>
-                  <span className="mini-stat-val tele-emerald">
-                    {edgeEcon.native_s2s.gpus_required} GPU / {edgeEcon.native_s2s.sfu_nodes_32c} SFU
-                  </span>
-                </div>
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{t.kpiCascadedCluster}</span>
-                  <span className="mini-stat-val tele-amber">
-                    {edgeEcon.cascaded.gpus_required} GPU / {edgeEcon.cascaded.sfu_nodes_32c} SFU
-                  </span>
-                </div>
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{t.kpiMonthlyRunrate}</span>
-                  <span className="mini-stat-val tele-cyan">
-                    ${Math.round(edgeEcon.native_s2s.monthly_runrate_usd).toLocaleString()} / mo
-                  </span>
-                </div>
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{t.kpiEdgeMos}</span>
-                  <span
-                    className={`mini-stat-val ${
-                      edgeEcon.effective_mos >= 3.8 ? "tele-emerald" : "tele-amber"
-                    }`}
-                  >
-                    {edgeEcon.effective_mos.toFixed(2)} / 4.50
-                  </span>
-                </div>
-              </div>
-
-              <EdgeRttComparatorSvg edge={edgeEcon} t={t} onSelectSfuRegion={setSfuRegion} />
-
-              <UnitEconomicsComparatorSvg edge={edgeEcon} t={t} />
-
-              <div className="rack-panel">
-                <div className="panel-header-row">
-                  <div>
-                    <div className="panel-eyebrow">{t.regionMatrixEyebrow}</div>
-                    <div className="panel-title">{t.regionMatrixTitle}</div>
-                  </div>
-                  <span className="hud-badge badge-cyan">
-                    {edgeEcon.gb_per_1k_voice_min.toFixed(3)} GB / 1K MIN
-                  </span>
-                </div>
-                <div className="table-wrap">
-                  <table className="studio-table">
-                    <thead>
-                      <tr>
-                        <th>{t.colPopRegion}</th>
-                        <th>{t.colBackboneRtt}</th>
-                        <th>{t.colTurnPenalty}</th>
-                        <th>{t.colSipPenalty}</th>
-                        <th>{t.colTotalRtt}</th>
-                        <th>{t.colNativeP50}</th>
-                        <th>{t.colEdgeMos}</th>
-                        <th>{t.colNative1k}</th>
-                        <th>{t.colCascaded1k}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {edgeEcon.region_matrix.map((row) => (
-                        <tr
-                          key={row.region_id}
-                          className={`row-clickable ${row.is_active_sfu ? "row-active" : ""}`}
-                          onClick={() => setSfuRegion(row.region_id)}
-                        >
-                          <td className={row.is_active_sfu ? "tele-cyan" : ""}>
-                            {row.region_label} {row.is_optimal_rtt ? "[OPT]" : ""}
-                          </td>
-                          <td>{row.base_backbone_rtt_ms.toFixed(0)} ms</td>
-                          <td className={row.turn_relay_overhead_ms > 0 ? "tele-amber" : ""}>
-                            +{row.turn_relay_overhead_ms.toFixed(0)} ms
-                          </td>
-                          <td className={row.sip_transcode_penalty_ms > 0 ? "tele-crimson" : ""}>
-                            +{row.sip_transcode_penalty_ms.toFixed(0)} ms
-                          </td>
-                          <td className={row.meets_150ms_edge_budget ? "tele-emerald" : "tele-crimson"}>
-                            {row.total_edge_rtt_ms.toFixed(0)} ms
-                          </td>
-                          <td>{row.native_p50_e2e_ms.toFixed(0)} ms</td>
-                          <td className={row.effective_mos >= 3.8 ? "tele-emerald" : "tele-amber"}>
-                            {row.effective_mos.toFixed(2)}
-                          </td>
-                          <td className="tele-emerald">${row.native_cost_per_1k_min_usd.toFixed(2)}</td>
-                          <td className="tele-amber">${row.cascaded_cost_per_1k_min_usd.toFixed(2)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div className="two-col-grid">
-            <div className="rack-panel">
-              <div className="panel-header-row">
-                <div>
-                  <div className="panel-eyebrow">{t.yamlExportEyebrow}</div>
-                  <div className="panel-title">{t.yamlExportTitle}</div>
-                </div>
-                <div className="transport-group">
-                  <button
-                    type="button"
-                    className="btn-studio"
-                    onClick={() => void handleCopyText("LIVEKIT SIP YAML", sipTrunkYaml)}
-                  >
-                    {t.copyYaml}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-studio"
-                    onClick={() =>
-                      handleDownloadFile("aether-edge-sip-trunk.yaml", sipTrunkYaml, "text/yaml")
-                    }
-                  >
-                    {t.exportYaml}
-                  </button>
-                </div>
-              </div>
-              <pre className="code-export-box">{sipTrunkYaml}</pre>
-            </div>
-
-            <div className="rack-panel">
-              <div className="panel-header-row">
-                <div>
-                  <div className="panel-eyebrow">{t.scorecardExportEyebrow}</div>
-                  <div className="panel-title">{t.scorecardExportTitle}</div>
-                </div>
-                <div className="transport-group">
-                  <button
-                    type="button"
-                    className="btn-studio"
-                    onClick={() => void handleCopyText("VOICE OPS JSON", voiceOpsJson)}
-                  >
-                    {t.copyJson}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-studio"
-                    onClick={() =>
-                      handleDownloadFile(
-                        "aether-voice-ops-scorecard.json",
-                        voiceOpsJson,
-                        "application/json"
-                      )
-                    }
-                  >
-                    {t.exportJson}
-                  </button>
-                </div>
-              </div>
-              <pre className="code-export-box">{voiceOpsJson}</pre>
-            </div>
-          </div>
-
-          {copyFeedback && (
-            <div className="hud-badge badge-emerald" style={{ alignSelf: "flex-end" }}>
-              {copyFeedback}
-            </div>
-          )}
-        </>
+      {/* TAB 05: SEMANTIC TURN-TAKING ENDPOINTING & PARETO LAB (LAZY) */}
+      {activeTab === "EOQ" && (
+        <Suspense fallback={<StudioSkeleton label={t.loadingModule} height={580} />}>
+          <SemanticEndpointingPanel
+            t={t}
+            copyFeedback={copyFeedback}
+            onCopyText={(label, content) => void handleCopyText(label, content)}
+            onDownloadFile={handleDownloadFile}
+          />
+        </Suspense>
       )}
 
       <footer className="studio-footer">

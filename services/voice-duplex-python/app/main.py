@@ -14,22 +14,25 @@ from app.duplex_dsp import (
     JitterSimResponse,
     LatencyWaterfallRequest,
     LatencyWaterfallResponse,
+    SemanticEndpointingRequest,
+    SemanticEndpointingResponse,
     SlaAuditRequest,
     SlaAuditResponse,
     evaluate_sla_gate,
     simulate_barge_in,
     simulate_edge_media_economics,
     simulate_latency_waterfall,
+    simulate_semantic_endpointing,
     simulate_webrtc_jitter,
 )
 
 app = FastAPI(
     title="Aether Voice Duplex DSP & WebRTC Telemetry API",
-    version="2.0.0",
+    version="3.0.0",
     description=(
         "Full-Duplex Speech-to-Speech (S2S) AI Pipeline, WebRTC NetEQ Adaptive Jitter-Buffer, "
-        "Opus In-Band FEC/PLC, ITU-T G.107 E-Model MOS, 50ms Silero VAD Barge-In Engine, and "
-        "Global Edge SFU / TURN-TLS / SIP PSTN Voice FinOps Engine."
+        "Opus In-Band FEC/PLC, ITU-T G.107 E-Model MOS, 50ms Silero VAD Barge-In Engine, "
+        "Global Edge SFU / TURN-TLS / SIP PSTN Voice FinOps, and Semantic Turn-Taking EOQ Engine."
     ),
 )
 
@@ -47,8 +50,8 @@ def health() -> dict[str, str]:
     return {
         "status": "ok",
         "service": "aether-voice-duplex",
-        "engine": "itu-g107-neteq-silero-edge-finops-v2",
-        "version": "2.0.0",
+        "engine": "itu-g107-neteq-silero-edge-semantic-eoq-v3",
+        "version": "3.0.0",
     }
 
 
@@ -95,3 +98,12 @@ def sla_audit(req: SlaAuditRequest) -> SlaAuditResponse:
 )
 def edge_economics(req: EdgeEconomicsRequest) -> EdgeEconomicsResponse:
     return simulate_edge_media_economics(req)
+
+
+@app.post(
+    "/api/v1/duplex/endpointing",
+    response_model=SemanticEndpointingResponse,
+    tags=["Semantic Turn-Taking & EOQ"],
+)
+def semantic_endpointing(req: SemanticEndpointingRequest) -> SemanticEndpointingResponse:
+    return simulate_semantic_endpointing(req)

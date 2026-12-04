@@ -17,6 +17,10 @@ export interface StudioTranslations {
   tab02: string;
   tab03: string;
   tab04: string;
+  tab05: string;
+
+  // Loading Skeleton
+  loadingModule: string;
 
   // Tab 01: Arena
   fireBargeIn: string;
@@ -164,6 +168,50 @@ export interface StudioTranslations {
   scorecardExportEyebrow: string;
   scorecardExportTitle: string;
 
+  // Tab 05: Semantic Turn-Taking Endpointing (EOQ)
+  eoqCtrlEyebrow: string;
+  eoqCtrlTitle: string;
+  eoqPresetLabel: string;
+  eoqPresetEn: string;
+  eoqPresetVi: string;
+  eoqPresetMixed: string;
+  eoqPresetTech: string;
+  eoqSampleTranscriptLabel: string;
+  eoqFixedVadQuickLabel: string;
+  eoqBtn250ms: string;
+  eoqBtn900ms: string;
+  sliderFixedVad: string;
+  sliderEoqThreshold: string;
+  sliderPitchWeight: string;
+  sliderSyntaxProb: string;
+  sliderPitchProb: string;
+  sliderFillerRate: string;
+  sliderAmbientSnr: string;
+  kpiSemTurnGap: string;
+  kpiSemFalseCut: string;
+  kpiCutReduction: string;
+  kpiLatSaved: string;
+  kpiFusedEoq: string;
+  kpiFixed250Cut: string;
+  kpiFixed900Lat: string;
+  kpiParetoStatus: string;
+  paretoDominantBadge: string;
+  paretoWatchBadge: string;
+  paretoChartEyebrow: string;
+  paretoChartTitle: string;
+  paretoTargetZoneLabel: string;
+  paretoXAxisLabel: string;
+  paretoYAxisLabel: string;
+  eoqMatrixEyebrow: string;
+  eoqMatrixTitle: string;
+  colStrategy: string;
+  colConfig: string;
+  colTurnGapMs: string;
+  colFalseCutoff: string;
+  colDeltaSemantic: string;
+  eoqPolicyExportEyebrow: string;
+  eoqPolicyExportTitle: string;
+
   // Footer & Feedback
   copiedSuffix: string;
   copyManualSuffix: string;
@@ -173,10 +221,10 @@ export interface StudioTranslations {
 
 export const TRANSLATIONS: Record<Locale, StudioTranslations> = {
   en: {
-    brandEyebrow: "AETHER VOICE DUPLEX v2.0 // MASTERING STUDIO DSP & EDGE FINOPS BENCH",
-    brandTitle: "Full-Duplex S2S Pipeline, WebRTC NetEQ & Global Edge Router",
+    brandEyebrow: "AETHER VOICE DUPLEX v3.0 // MASTERING STUDIO DSP, EDGE FINOPS & SEMANTIC EOQ",
+    brandTitle: "Full-Duplex S2S Pipeline, WebRTC NetEQ & Semantic Turn-Taking Lab",
     brandSub:
-      "ITU-T G.107 E-Model | 50ms Silero VAD + 80ms Exp Ramp | Opus FEC | TURN-TLS & Voice FinOps",
+      "ITU-T G.107 | Silero 50ms VAD + 80ms Ramp | Opus FEC | Edge TURN-TLS | Prosodic Semantic EOQ",
     kpiP50: "E2E P50 TURN",
     kpiP95: "E2E P95 TAIL",
     kpiMos: "G.107 MOS",
@@ -184,10 +232,12 @@ export const TRANSLATIONS: Record<Locale, StudioTranslations> = {
     kpiAecErle: "AEC ERLE",
     kpiSlaGate: "SLA GATE",
 
-    tab01: "01 // 3D WAVEGUIDE & 50MS BARGE-IN",
-    tab02: "02 // WEBRTC NETEQ & OPUS FEC LAB",
-    tab03: "03 // TELEMETRY SLA GATE & SDP",
-    tab04: "04 // SIP / TURN RELAY & EDGE ROUTER",
+    tab01: "01 // 3D WAVEGUIDE & BARGE-IN",
+    tab02: "02 // NETEQ & OPUS FEC",
+    tab03: "03 // SLA GATE & SDP",
+    tab04: "04 // SIP / TURN & EDGE",
+    tab05: "05 // SEMANTIC EOQ",
+    loadingModule: "HYDRATING LAZY STUDIO MODULE...",
 
     fireBargeIn: "FIRE HUMAN BARGE-IN",
     ready: "READY",
@@ -331,17 +381,60 @@ export const TRANSLATIONS: Record<Locale, StudioTranslations> = {
     scorecardExportEyebrow: "VOICE OPS & FINOPS SCORECARD",
     scorecardExportTitle: "SCHEMA V2.0 JSON AUDIT EXPORT",
 
+    eoqCtrlEyebrow: "PROSODIC + SYNTACTIC TURN-TAKING CLASSIFIER",
+    eoqCtrlTitle: "SEMANTIC EOQ VS NAIVE FIXED-SILENCE VAD",
+    eoqPresetLabel: "UTTERANCE & LINGUISTIC PROFILE PRESETS",
+    eoqPresetEn: "ENGLISH CONVERSATIONAL",
+    eoqPresetVi: "VIETNAMESE 6-TONE LEXICAL",
+    eoqPresetMixed: "EN/VI TECH CODE-SWITCH",
+    eoqPresetTech: "HESITANT TECH READBACK",
+    eoqSampleTranscriptLabel: "LIVE SAMPLE UTTERANCE",
+    eoqFixedVadQuickLabel: "NAIVE FIXED-SILENCE VAD ANCHORS",
+    eoqBtn250ms: "250MS AGGRESSIVE (34% CUTS)",
+    eoqBtn900ms: "900MS CONSERVATIVE (1,150MS)",
+    sliderFixedVad: "FIXED-SILENCE VAD TIMEOUT",
+    sliderEoqThreshold: "SEMANTIC EOQ CONFIDENCE THRESHOLD",
+    sliderPitchWeight: "PROSODIC F0 PITCH-FALL WEIGHT",
+    sliderSyntaxProb: "SYNTACTIC CLAUSE COMPLETENESS",
+    sliderPitchProb: "BOUNDARY PITCH-FALL CONFIDENCE",
+    sliderFillerRate: "MID-TURN FILLER HESITATION RATE",
+    sliderAmbientSnr: "AMBIENT MICROPHONE SNR",
+    kpiSemTurnGap: "SEMANTIC EOQ TURN GAP",
+    kpiSemFalseCut: "SEMANTIC FALSE CUT-OFFS",
+    kpiCutReduction: "CUT-OFF DROP VS 250MS",
+    kpiLatSaved: "DEAD AIR SAVED VS 900MS",
+    kpiFusedEoq: "FUSED EOQ PROBABILITY",
+    kpiFixed250Cut: "FIXED 250MS CUT-OFFS",
+    kpiFixed900Lat: "FIXED 900MS DEAD AIR",
+    kpiParetoStatus: "PARETO FRONTIER GATE",
+    paretoDominantBadge: "PARETO OPTIMAL",
+    paretoWatchBadge: "TUNE THRESHOLD",
+    paretoChartEyebrow: "ENDPOINTING PARETO FRONTIER",
+    paretoChartTitle: "TURN-TAKING LATENCY (MS) VS PREMATURE CUT-OFF RATE (%)",
+    paretoTargetZoneLabel: "TARGET ZONE <=300MS & <=3.5%",
+    paretoXAxisLabel: "TURN-TAKING DEAD-AIR LATENCY (MS)",
+    paretoYAxisLabel: "FALSE CUT-OFF (%)",
+    eoqMatrixEyebrow: "ENDPOINTING STRATEGY BENCHMARK",
+    eoqMatrixTitle: "CLICK ANY ROW TO APPLY FIXED VAD OR SEMANTIC OPERATING POINT",
+    colStrategy: "ENDPOINTING ENGINE",
+    colConfig: "OPERATING POINT",
+    colTurnGapMs: "TURN GAP",
+    colFalseCutoff: "FALSE CUT-OFFS",
+    colDeltaSemantic: "VS SEMANTIC EOQ",
+    eoqPolicyExportEyebrow: "SEMANTIC TURN-TAKING POLICY",
+    eoqPolicyExportTitle: "SCHEMA V3.0 ENDPOINTING JSON EXPORT",
+
     copiedSuffix: "COPIED TO CLIPBOARD",
     copyManualSuffix: "READY FOR MANUAL COPY",
     footerLeft:
-      "AETHER VOICE DUPLEX v2.0 // DETERMINISTIC TS-PYTHON ENGINE PARITY (ITU-T G.107 + NETEQ + SILERO VAD + EDGE FINOPS)",
+      "AETHER VOICE DUPLEX v3.0 // TS-PYTHON DSP PARITY (G.107 + NETEQ + SILERO VAD + EDGE FINOPS + SEMANTIC EOQ)",
     footerRight: "ARCHITECT: TRUONG VAN TINH (GITHUB.COM/TVT987/AETHER-VOICE-DUPLEX)",
   },
   vi: {
-    brandEyebrow: "AETHER VOICE DUPLEX v2.0 // PHÒNG LAB DSP ÂM THANH & EDGE FINOPS",
-    brandTitle: "Đường Ống S2S Song Công, WebRTC NetEQ & Định Tuyến Edge Toàn Cầu",
+    brandEyebrow: "AETHER VOICE DUPLEX v3.0 // PHÒNG LAB DSP, EDGE FINOPS & NGẮT LƯỢT NGỮ NGHĨA",
+    brandTitle: "Đường Ống S2S Song Công, WebRTC NetEQ & Ngắt Lượt Ngữ Nghĩa EOQ",
     brandSub:
-      "Chuẩn ITU-T G.107 | Silero VAD 50ms + Tắt Dần 80ms | Opus FEC | TURN-TLS & Voice FinOps",
+      "Chuẩn ITU-T G.107 | Silero VAD 50ms + Fade 80ms | Opus FEC | TURN-TLS | Semantic EOQ",
     kpiP50: "ĐỘ TRỄ P50",
     kpiP95: "ĐUÔI P95",
     kpiMos: "ĐIỂM MOS G.107",
@@ -349,10 +442,12 @@ export const TRANSLATIONS: Record<Locale, StudioTranslations> = {
     kpiAecErle: "CHỐNG VỌNG AEC",
     kpiSlaGate: "CỔNG SLA",
 
-    tab01: "01 // SÓNG ÂM 3D & NGẮT LỜI 50MS",
-    tab02: "02 // BỘ ĐỆM NETEQ & OPUS FEC",
-    tab03: "03 // KIỂM ĐỊNH SLA & XUẤT SDP",
-    tab04: "04 // SIP / TURN RELAY & ĐỊNH TUYẾN EDGE",
+    tab01: "01 // SÓNG ÂM 3D & NGẮT LỜI",
+    tab02: "02 // NETEQ & OPUS FEC",
+    tab03: "03 // CỔNG SLA & SDP",
+    tab04: "04 // SIP / TURN & EDGE",
+    tab05: "05 // NGẮT LƯỢT EOQ",
+    loadingModule: "ĐANG NẠP MODULE STUDIO TẢI LƯỜI...",
 
     fireBargeIn: "KÍCH HOẠT NGƯỜI DÙNG NGẮT LỜI",
     ready: "SẴN SÀNG",
@@ -496,10 +591,53 @@ export const TRANSLATIONS: Record<Locale, StudioTranslations> = {
     scorecardExportEyebrow: "BẢNG ĐIỂM VOICE OPS & FINOPS",
     scorecardExportTitle: "XUẤT KIỂM TOÁN JSON SCHEMA V2.0",
 
+    eoqCtrlEyebrow: "BỘ PHÂN LOẠI NGẮT LƯỢT NGỮ ĐIỆU + CÚ PHÁP",
+    eoqCtrlTitle: "SEMANTIC EOQ VS VAD CỐ ĐỊNH KHOẢNG LẶNG",
+    eoqPresetLabel: "KỊCH BẢN PHÁT NGÔN & NGÔN NGỮ",
+    eoqPresetEn: "TIẾNG ANH HỘI THOẠI",
+    eoqPresetVi: "TIẾNG VIỆT 6 THANH ĐIỆU",
+    eoqPresetMixed: "TRỘN ANH/VIỆT KỸ THUẬT",
+    eoqPresetTech: "ĐỌC SỐ LIỆU NGẬP NGỪNG",
+    eoqSampleTranscriptLabel: "CÂU MẪU MÔ PHỎNG",
+    eoqFixedVadQuickLabel: "MỐC VAD CỐ ĐỊNH KHOẢNG LẶNG",
+    eoqBtn250ms: "250MS GẮT (34% CẮT NHẦM)",
+    eoqBtn900ms: "900MS CHẬM (1.150MS TRỄ)",
+    sliderFixedVad: "NGƯỠNG IM LẶNG VAD CỐ ĐỊNH",
+    sliderEoqThreshold: "NGƯỠNG TIN CẬY SEMANTIC EOQ",
+    sliderPitchWeight: "TRỌNG SỐ HẠ CAO ĐỘ F0",
+    sliderSyntaxProb: "XÁC SUẤT HOÀN TẤT CÚ PHÁP",
+    sliderPitchProb: "ĐỘ TIN CẬY HẠ GIỌNG CUỐI CÂU",
+    sliderFillerRate: "TỶ LỆ NGỪNG SUY NGHĨ (ỪM/UH)",
+    sliderAmbientSnr: "TỶ SỐ TÍN HIỆU / NHIỄU SNR",
+    kpiSemTurnGap: "ĐỘ TRỄ CHUYỂN LƯỢT EOQ",
+    kpiSemFalseCut: "TỶ LỆ CẮT NHẦM EOQ",
+    kpiCutReduction: "GIẢM CẮT NHẦM VS 250MS",
+    kpiLatSaved: "RÚT NGẮN TRỄ VS 900MS",
+    kpiFusedEoq: "XÁC SUẤT EOQ HỢP NHẤT",
+    kpiFixed250Cut: "CẮT NHẦM VAD 250MS",
+    kpiFixed900Lat: "TRỄ CHẾT VAD 900MS",
+    kpiParetoStatus: "CỔNG TỐI ƯU PARETO",
+    paretoDominantBadge: "TỐI ƯU PARETO",
+    paretoWatchBadge: "CẦN TINH CHỈNH",
+    paretoChartEyebrow: "ĐƯỜNG BIÊN PARETO NGẮT LƯỢT HỘI THOẠI",
+    paretoChartTitle: "ĐỘ TRỄ CHUYỂN LƯỢT (MS) VS TỶ LỆ CẮT NHẦM SỚM (%)",
+    paretoTargetZoneLabel: "VÙNG ĐÍCH <=300MS & <=3.5%",
+    paretoXAxisLabel: "ĐỘ TRỄ KHOẢNG LẶNG CHUYỂN LƯỢT (MS)",
+    paretoYAxisLabel: "CẮT NHẦM (%)",
+    eoqMatrixEyebrow: "SO SÁNH CHIẾN LƯỢC NGẮT LƯỢT",
+    eoqMatrixTitle: "NHẤN DÒNG BẤT KỲ ĐỂ ÁP DỤNG ĐIỂM HOẠT ĐỘNG",
+    colStrategy: "BỘ NGẮT LƯỢT",
+    colConfig: "ĐIỂM CẤU HÌNH",
+    colTurnGapMs: "TRỄ LƯỢT",
+    colFalseCutoff: "CẮT NHẦM",
+    colDeltaSemantic: "SO VỚI EOQ",
+    eoqPolicyExportEyebrow: "CHÍNH SÁCH NGẮT LƯỢT NGỮ NGHĨA",
+    eoqPolicyExportTitle: "XUẤT CẤU HÌNH JSON SCHEMA V3.0",
+
     copiedSuffix: "ĐÃ SAO CHÉP VÀO BỘ NHỚ",
     copyManualSuffix: "SẴN SÀNG SAO CHÉP THỦ CÔNG",
     footerLeft:
-      "AETHER VOICE DUPLEX v2.0 // ĐỒNG BỘ TOÁN HỌC TS-PYTHON (ITU-T G.107 + NETEQ + SILERO VAD + EDGE FINOPS)",
+      "AETHER VOICE DUPLEX v3.0 // ĐỒNG BỘ TS-PYTHON (G.107 + NETEQ + SILERO VAD + EDGE FINOPS + SEMANTIC EOQ)",
     footerRight: "KIẾN TRÚC SƯ: TRƯƠNG VĂN TÌNH (GITHUB.COM/TVT987/AETHER-VOICE-DUPLEX)",
   },
 };

@@ -24,6 +24,12 @@ EdgeRegionId = Literal["us-east", "eu-frankfurt", "sg-asia", "tyo-edge"]
 IceTransportMode = Literal["direct_ice_udp", "turn_udp", "turn_tls_443"]
 SipCodecMode = Literal["g711_ulaw", "g722_wideband"]
 GpuTierId = Literal["h100_80gb", "l40s_48gb"]
+UtteranceProfileId = Literal[
+    "english_conversational",
+    "vietnamese_tonal",
+    "mixed_code_switching",
+    "hesitant_technical",
+]
 
 
 # ---------------------------------------------------------------------------
@@ -1185,4 +1191,279 @@ def simulate_edge_media_economics(req: EdgeEconomicsRequest) -> EdgeEconomicsRes
         savings_per_1k_min_usd=savings_usd,
         savings_pct=savings_pct,
         region_matrix=region_matrix,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 6. Semantic Turn-Taking Endpointing: Prosodic EOQ vs Fixed-Silence VAD (v3.0)
+# ---------------------------------------------------------------------------
+
+
+class SemanticEndpointingRequest(BaseModel):
+    utterance_profile: UtteranceProfileId = "english_conversational"
+    fixed_vad_silence_ms: float = Field(default=250.0, ge=150.0, le=1200.0)
+    semantic_eoq_threshold: float = Field(default=0.78, ge=0.40, le=0.95)
+    prosodic_pitch_weight: float = Field(default=0.30, ge=0.0, le=0.60)
+    syntactic_completeness_prob: float = Field(default=0.86, ge=0.10, le=0.99)
+    pitch_fall_confidence: float = Field(default=0.84, ge=0.10, le=0.99)
+    filler_hesitation_rate_pct: float = Field(default=18.0, ge=0.0, le=50.0)
+    background_noise_snr_db: float = Field(default=22.0, ge=5.0, le=40.0)
+
+
+class ParetoPoint(BaseModel):
+    param_label: str
+    param_value: float
+    turn_latency_ms: float
+    false_cutoff_pct: float
+
+
+class FixedVadSummary(BaseModel):
+    silence_timeout_ms: float
+    turn_latency_ms: float
+    false_cutoff_pct: float
+    aggressive_250ms_latency_ms: float
+    aggressive_250ms_cutoff_pct: float
+    conservative_900ms_latency_ms: float
+    conservative_900ms_cutoff_pct: float
+
+
+class SemanticEoqSummary(BaseModel):
+    eoq_threshold: float
+    effective_pitch_prob: float
+    effective_syntax_prob: float
+    fused_eoq_prob: float
+    turn_latency_ms: float
+    false_cutoff_pct: float
+    meets_target_pareto_zone: bool
+
+
+class SemanticEndpointingResponse(BaseModel):
+    utterance_profile: UtteranceProfileId
+    profile_label: str
+    fixed_vad: FixedVadSummary
+    semantic_eoq: SemanticEoqSummary
+    cutoff_reduction_vs_250ms_pct: float
+    latency_saved_vs_900ms_ms: float
+    pareto_dominates_fixed_250ms: bool
+    pareto_dominates_fixed_900ms: bool
+    fixed_vad_curve: list[ParetoPoint]
+    semantic_eoq_curve: list[ParetoPoint]
+
+
+_UTTERANCE_PROFILE_META: dict[UtteranceProfileId, dict[str, float | str]] = {
+    "english_conversational": {
+        "label": "English Conversational",
+        "thinking_pause_ms": 360.0,
+        "hesitation_mult": 1.00,
+        "tonal_ambiguity": 0.00,
+        "lexical_ambiguity": 0.00,
+        "model_latency_ms": 32.0,
+    },
+    "vietnamese_tonal": {
+        "label": "Vietnamese 6-Tone Lexical",
+        "thinking_pause_ms": 390.0,
+        "hesitation_mult": 1.08,
+        "tonal_ambiguity": 0.09,
+        "lexical_ambiguity": 0.01,
+        "model_latency_ms": 36.0,
+    },
+    "mixed_code_switching": {
+        "label": "Mixed EN/VI Technical Code-Switching",
+        "thinking_pause_ms": 430.0,
+        "hesitation_mult": 1.22,
+        "tonal_ambiguity": 0.06,
+        "lexical_ambiguity": 0.04,
+        "model_latency_ms": 42.0,
+    },
+    "hesitant_technical": {
+        "label": "Hesitant Technical Readback",
+        "thinking_pause_ms": 480.0,
+        "hesitation_mult": 1.35,
+        "tonal_ambiguity": 0.02,
+        "lexical_ambiguity": 0.02,
+        "model_latency_ms": 38.0,
+    },
+}
+
+_FIXED_VAD_SWEEP_MS: tuple[float, ...] = (
+    150.0,
+    200.0,
+    250.0,
+    350.0,
+    450.0,
+    600.0,
+    750.0,
+    900.0,
+    1100.0,
+)
+
+_SEMANTIC_THRESH_SWEEP: tuple[float, ...] = (0.50, 0.60, 0.70, 0.78, 0.85, 0.90, 0.94)
+
+
+def _eval_fixed_vad_point(
+    silence_ms: float,
+    profile: dict[str, float | str],
+    filler_hesitation_rate_pct: float,
+    background_noise_snr_db: float,
+) -> tuple[float, float]:
+    thinking_pause = float(profile["thinking_pause_ms"])
+    hesitation_mult = float(profile["hesitation_mult"])
+    noise_factor = 1.0 + max(0.0, (20.0 - background_noise_snr_db) * 0.025)
+    pause_decay = 216.4 * (thinking_pause / 360.0) * (0.82 + filler_hesitation_rate_pct / 100.0)
+    cutoff_pct = _clamp(
+        68.0 * hesitation_mult * noise_factor * math.exp(-max(0.0, silence_ms - 100.0) / max(40.0, pause_decay)),
+        0.5,
+        92.0,
+    )
+    # Fixed-silence VAD cannot speculatively prefill before timeout -> adds 250ms confirmation + cold S2S start
+    snr_extra_ms = max(0.0, (18.0 - background_noise_snr_db) * 1.8)
+    turn_latency_ms = silence_ms + 250.0 + snr_extra_ms
+    return _r2(turn_latency_ms), _r2(cutoff_pct)
+
+
+def _eval_semantic_eoq_point(
+    eoq_threshold: float,
+    prosodic_pitch_weight: float,
+    syntactic_completeness_prob: float,
+    pitch_fall_confidence: float,
+    profile: dict[str, float | str],
+    filler_hesitation_rate_pct: float,
+    background_noise_snr_db: float,
+) -> tuple[float, float, float, float, float]:
+    tonal_amb = float(profile["tonal_ambiguity"])
+    lexical_amb = float(profile["lexical_ambiguity"])
+    hesitation_mult = float(profile["hesitation_mult"])
+    model_lat = float(profile["model_latency_ms"])
+
+    eff_pitch = _clamp(pitch_fall_confidence - tonal_amb * (0.5 + prosodic_pitch_weight), 0.05, 0.99)
+    eff_syntax = _clamp(syntactic_completeness_prob - lexical_amb, 0.05, 0.99)
+    fused_eoq = _clamp(
+        prosodic_pitch_weight * eff_pitch + (1.0 - prosodic_pitch_weight) * eff_syntax,
+        0.05,
+        0.99,
+    )
+
+    # Incremental KV prefill overlap lets semantic endpointing release right after final phoneme
+    threshold_wait_ms = 115.0 + (eoq_threshold - 0.50) * 210.0
+    uncertainty_holdback_ms = max(0.0, (eoq_threshold - fused_eoq) * 260.0)
+    snr_delay_ms = max(0.0, (20.0 - background_noise_snr_db) * 1.4)
+    turn_latency_ms = model_lat + threshold_wait_ms + uncertainty_holdback_ms + snr_delay_ms + 14.2
+
+    thresh_risk = max(0.0, (0.96 - eoq_threshold) * 6.8)
+    tonal_mismatch = tonal_amb * prosodic_pitch_weight * 9.5
+    lexical_risk = lexical_amb * 12.0
+    noise_risk = max(0.0, (20.0 - background_noise_snr_db) * 0.14)
+    hesitation_risk = (filler_hesitation_rate_pct / 18.0) * 0.45 * hesitation_mult
+    false_cutoff_pct = _clamp(
+        0.45 + thresh_risk + tonal_mismatch + lexical_risk + noise_risk + hesitation_risk,
+        0.3,
+        35.0,
+    )
+
+    return _r3(eff_pitch), _r3(eff_syntax), _r3(fused_eoq), _r2(turn_latency_ms), _r2(false_cutoff_pct)
+
+
+def simulate_semantic_endpointing(req: SemanticEndpointingRequest) -> SemanticEndpointingResponse:
+    """
+    Compare Naive Fixed-Silence VAD (250ms aggressive vs 900ms conservative tradeoff)
+    against Neural Semantic Turn-Completion Endpointing fusing prosodic pitch-fall contour,
+    syntactic completeness probability, and pause duration across EN, VI tonal, and Code-Switching.
+    """
+    profile = _UTTERANCE_PROFILE_META[req.utterance_profile]
+
+    fixed_lat, fixed_cut = _eval_fixed_vad_point(
+        req.fixed_vad_silence_ms,
+        profile,
+        req.filler_hesitation_rate_pct,
+        req.background_noise_snr_db,
+    )
+    agg_lat, agg_cut = _eval_fixed_vad_point(
+        250.0,
+        profile,
+        req.filler_hesitation_rate_pct,
+        req.background_noise_snr_db,
+    )
+    cons_lat, cons_cut = _eval_fixed_vad_point(
+        900.0,
+        profile,
+        req.filler_hesitation_rate_pct,
+        req.background_noise_snr_db,
+    )
+
+    eff_p, eff_s, fused_eoq, sem_lat, sem_cut = _eval_semantic_eoq_point(
+        eoq_threshold=req.semantic_eoq_threshold,
+        prosodic_pitch_weight=req.prosodic_pitch_weight,
+        syntactic_completeness_prob=req.syntactic_completeness_prob,
+        pitch_fall_confidence=req.pitch_fall_confidence,
+        profile=profile,
+        filler_hesitation_rate_pct=req.filler_hesitation_rate_pct,
+        background_noise_snr_db=req.background_noise_snr_db,
+    )
+
+    fixed_curve: list[ParetoPoint] = []
+    for s_ms in _FIXED_VAD_SWEEP_MS:
+        lat, cut = _eval_fixed_vad_point(
+            s_ms, profile, req.filler_hesitation_rate_pct, req.background_noise_snr_db
+        )
+        fixed_curve.append(
+            ParetoPoint(
+                param_label=f"{int(s_ms)}ms",
+                param_value=s_ms,
+                turn_latency_ms=lat,
+                false_cutoff_pct=cut,
+            )
+        )
+
+    semantic_curve: list[ParetoPoint] = []
+    for th in _SEMANTIC_THRESH_SWEEP:
+        _, _, _, lat, cut = _eval_semantic_eoq_point(
+            eoq_threshold=th,
+            prosodic_pitch_weight=req.prosodic_pitch_weight,
+            syntactic_completeness_prob=req.syntactic_completeness_prob,
+            pitch_fall_confidence=req.pitch_fall_confidence,
+            profile=profile,
+            filler_hesitation_rate_pct=req.filler_hesitation_rate_pct,
+            background_noise_snr_db=req.background_noise_snr_db,
+        )
+        semantic_curve.append(
+            ParetoPoint(
+                param_label=f"p={th:.2f}",
+                param_value=th,
+                turn_latency_ms=lat,
+                false_cutoff_pct=cut,
+            )
+        )
+
+    cutoff_reduction_vs_250 = _r2(max(0.0, agg_cut - sem_cut))
+    latency_saved_vs_900 = _r2(max(0.0, cons_lat - sem_lat))
+    dom_250 = (sem_lat < agg_lat) and (sem_cut < agg_cut)
+    dom_900 = (sem_lat < cons_lat) and (sem_cut <= cons_cut + 2.0)
+
+    return SemanticEndpointingResponse(
+        utterance_profile=req.utterance_profile,
+        profile_label=str(profile["label"]),
+        fixed_vad=FixedVadSummary(
+            silence_timeout_ms=_r2(req.fixed_vad_silence_ms),
+            turn_latency_ms=fixed_lat,
+            false_cutoff_pct=fixed_cut,
+            aggressive_250ms_latency_ms=agg_lat,
+            aggressive_250ms_cutoff_pct=agg_cut,
+            conservative_900ms_latency_ms=cons_lat,
+            conservative_900ms_cutoff_pct=cons_cut,
+        ),
+        semantic_eoq=SemanticEoqSummary(
+            eoq_threshold=_r2(req.semantic_eoq_threshold),
+            effective_pitch_prob=eff_p,
+            effective_syntax_prob=eff_s,
+            fused_eoq_prob=fused_eoq,
+            turn_latency_ms=sem_lat,
+            false_cutoff_pct=sem_cut,
+            meets_target_pareto_zone=(sem_lat <= 300.0 and sem_cut <= 3.5),
+        ),
+        cutoff_reduction_vs_250ms_pct=cutoff_reduction_vs_250,
+        latency_saved_vs_900ms_ms=latency_saved_vs_900,
+        pareto_dominates_fixed_250ms=dom_250,
+        pareto_dominates_fixed_900ms=dom_900,
+        fixed_vad_curve=fixed_curve,
+        semantic_eoq_curve=semantic_curve,
     )

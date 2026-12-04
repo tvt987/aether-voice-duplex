@@ -229,3 +229,5 @@ export const LatencyWaterfallSvg: React.FC<LatencyWaterfallSvgProps> = ({ waterf
     </div>
   );
 };
+
+export default LatencyWaterfallSvg;
