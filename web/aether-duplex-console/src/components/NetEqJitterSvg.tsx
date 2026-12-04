@@ -1,8 +1,10 @@
 import React from "react";
 import type { BargeInResponse, JitterSimResponse, PacketStatus } from "../engines/duplexEngine";
+import type { StudioTranslations } from "../i18n/translations";
 
 interface NetEqJitterChartSvgProps {
   jitter: JitterSimResponse;
+  t: StudioTranslations;
 }
 
 const STATUS_COLOR: Record<PacketStatus, string> = {
@@ -12,13 +14,13 @@ const STATUS_COLOR: Record<PacketStatus, string> = {
   LATE_UNDERRUN: "#F43F5E",
 };
 
-export const NetEqJitterChartSvg: React.FC<NetEqJitterChartSvgProps> = ({ jitter }) => {
+export const NetEqJitterChartSvg: React.FC<NetEqJitterChartSvgProps> = ({ jitter, t }) => {
   const viewW = 760;
-  const viewH = 248;
-  const padLeft = 54;
-  const padRight = 24;
+  const viewH = 252;
+  const padLeft = 56;
+  const padRight = 32;
   const padTop = 26;
-  const padBottom = 46;
+  const padBottom = 50;
   const chartW = viewW - padLeft - padRight;
   const chartH = viewH - padTop - padBottom;
 
@@ -50,11 +52,12 @@ export const NetEqJitterChartSvg: React.FC<NetEqJitterChartSvgProps> = ({ jitter
     <div className="svg-panel">
       <div className="svg-panel-header">
         <div>
-          <div className="panel-eyebrow">WEBRTC NETEQ 40-FRAME RTP TELEMETRY TRACE</div>
-          <div className="panel-title">ARRIVAL JITTER DISTRIBUTION VS ADAPTIVE TARGET PLAYOUT DEPTH</div>
+          <div className="panel-eyebrow">{t.neteqChartEyebrow}</div>
+          <div className="panel-title">{t.neteqChartTitle}</div>
         </div>
         <div className="waterfall-delta-pill">
-          TARGET {jitter.target_buffer_ms.toFixed(1)}MS ({jitter.buffer_frames} FRAMES)
+          {t.neteqTargetBadge} {jitter.target_buffer_ms.toFixed(1)}MS ({jitter.buffer_frames}{" "}
+          {t.neteqFramesUnit})
         </div>
       </div>
 
@@ -120,7 +123,7 @@ export const NetEqJitterChartSvg: React.FC<NetEqJitterChartSvgProps> = ({ jitter
         />
         <text
           x={viewW - padRight - 4}
-          y={targetY - 6}
+          y={Math.max(padTop + 10, targetY - 6)}
           textAnchor="end"
           fill="#FBBF24"
           fontSize="9.5"
@@ -139,13 +142,13 @@ export const NetEqJitterChartSvg: React.FC<NetEqJitterChartSvgProps> = ({ jitter
           strokeLinejoin="round"
         />
 
-        {/* X Axis Sequence Labels */}
+        {/* X Axis Sequence Labels (edge-aligned so #1000 and #1039 never clip) */}
         {[0, 9, 19, 29, 39].map((idx) => (
           <text
             key={`xt-${idx}`}
-            x={xOf(idx)}
-            y={padTop + chartH + 15}
-            textAnchor="middle"
+            x={idx === 0 ? padLeft : idx === 39 ? viewW - padRight : xOf(idx)}
+            y={padTop + chartH + 16}
+            textAnchor={idx === 0 ? "start" : idx === 39 ? "end" : "middle"}
             fill="#71717A"
             fontSize="9"
             fontFamily="JetBrains Mono, monospace"
@@ -155,12 +158,12 @@ export const NetEqJitterChartSvg: React.FC<NetEqJitterChartSvgProps> = ({ jitter
         ))}
 
         {/* Legend & Frame Status Counts */}
-        <g transform={`translate(${padLeft}, ${viewH - 10})`}>
+        <g transform={`translate(${padLeft}, ${viewH - 11})`}>
           {(["DELIVERED", "FEC_RECOVERED", "PLC_CONCEALED", "LATE_UNDERRUN"] as PacketStatus[]).map(
             (st, idx) => (
-              <g key={st} transform={`translate(${idx * 165}, 0)`}>
+              <g key={st} transform={`translate(${idx * 164}, 0)`}>
                 <rect x={0} y={-8} width={10} height={8} fill={STATUS_COLOR[st]} rx={1} />
-                <text x={14} y={0} fill="#A1A1AA" fontSize="9.5" fontFamily="JetBrains Mono, monospace">
+                <text x={14} y={0} fill="#A1A1AA" fontSize="9.2" fontFamily="JetBrains Mono, monospace">
                   {st.replace("_", " ")} ({counts[st]})
                 </text>
               </g>
@@ -174,15 +177,16 @@ export const NetEqJitterChartSvg: React.FC<NetEqJitterChartSvgProps> = ({ jitter
 
 interface FadeEnvelopeSvgProps {
   bargeIn: BargeInResponse;
+  t: StudioTranslations;
 }
 
-export const FadeEnvelopeSvg: React.FC<FadeEnvelopeSvgProps> = ({ bargeIn }) => {
+export const FadeEnvelopeSvg: React.FC<FadeEnvelopeSvgProps> = ({ bargeIn, t }) => {
   const viewW = 460;
-  const viewH = 192;
+  const viewH = 196;
   const padLeft = 46;
   const padRight = 22;
   const padTop = 20;
-  const padBottom = 36;
+  const padBottom = 38;
   const chartW = viewW - padLeft - padRight;
   const chartH = viewH - padTop - padBottom;
 
@@ -205,16 +209,20 @@ export const FadeEnvelopeSvg: React.FC<FadeEnvelopeSvgProps> = ({ bargeIn }) => 
   ].join(" ");
 
   const cutX = xOf(bargeIn.effective_cut_ms);
+  const cutLabelRight = cutX <= viewW - padRight - 115;
 
   return (
     <div className="svg-panel">
       <div className="svg-panel-header">
         <div>
-          <div className="panel-eyebrow">BARGE-IN GAIN ATTENUATION ENVELOPE</div>
-          <div className="panel-title">50MS VAD ONSET + FLUSH + {bargeIn.fade_out_ramp_ms.toFixed(0)}MS EXP RAMP</div>
+          <div className="panel-eyebrow">{t.fadeEyebrow}</div>
+          <div className="panel-title">
+            {bargeIn.vad_detection_ms.toFixed(0)}MS {t.fadeTitlePrefix}{" "}
+            {bargeIn.fade_out_ramp_ms.toFixed(0)}MS {t.fadeTitleSuffix}
+          </div>
         </div>
         <div className={`waterfall-delta-pill ${bargeIn.effective_cut_ms <= 120 ? "pill-ok" : "pill-warn"}`}>
-          CUT {bargeIn.effective_cut_ms.toFixed(1)}MS
+          {t.cutBadgePrefix} {bargeIn.effective_cut_ms.toFixed(1)}MS
         </div>
       </div>
 
@@ -274,8 +282,9 @@ export const FadeEnvelopeSvg: React.FC<FadeEnvelopeSvgProps> = ({ bargeIn }) => 
           strokeDasharray="3 2"
         />
         <text
-          x={Math.min(viewW - padRight - 2, cutX + 5)}
+          x={cutLabelRight ? cutX + 5 : cutX - 5}
           y={padTop + 12}
+          textAnchor={cutLabelRight ? "start" : "end"}
           fill="#F43F5E"
           fontSize="9"
           fontWeight="700"
@@ -284,16 +293,43 @@ export const FadeEnvelopeSvg: React.FC<FadeEnvelopeSvgProps> = ({ bargeIn }) => 
           -12dB CUT ({bargeIn.effective_cut_ms.toFixed(0)}ms)
         </text>
 
-        {/* Phase Annotations */}
-        <text x={xOf(bargeIn.vad_detection_ms * 0.5)} y={padTop + chartH + 14} textAnchor="middle" fill="#22D3EE" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-          VAD {bargeIn.vad_detection_ms.toFixed(0)}ms
-        </text>
-        <text x={xOf(bargeIn.vad_detection_ms + bargeIn.buffer_flush_ms * 0.5)} y={padTop + chartH + 26} textAnchor="middle" fill="#F43F5E" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-          FLUSH {bargeIn.buffer_flush_ms.toFixed(0)}ms
-        </text>
-        <text x={xOf(fadeStartMs + bargeIn.fade_out_ramp_ms * 0.5)} y={padTop + chartH + 14} textAnchor="middle" fill="#FBBF24" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-          EXP RAMP {bargeIn.fade_out_ramp_ms.toFixed(0)}ms
-        </text>
+        {/* Phase Indicator Bar & Uniform Baseline Legend */}
+        <rect
+          x={xOf(0)}
+          y={padTop + chartH + 4}
+          width={Math.max(2, xOf(bargeIn.vad_detection_ms) - xOf(0))}
+          height={3}
+          fill="#22D3EE"
+        />
+        <rect
+          x={xOf(bargeIn.vad_detection_ms)}
+          y={padTop + chartH + 4}
+          width={Math.max(2, xOf(fadeStartMs) - xOf(bargeIn.vad_detection_ms))}
+          height={3}
+          fill="#F43F5E"
+        />
+        <rect
+          x={xOf(fadeStartMs)}
+          y={padTop + chartH + 4}
+          width={Math.max(2, xOf(totalWindowMs) - xOf(fadeStartMs))}
+          height={3}
+          fill="#FBBF24"
+        />
+
+        <g transform={`translate(${padLeft}, ${padTop + chartH + 22})`}>
+          <rect x={0} y={-7} width={8} height={7} fill="#22D3EE" rx={1} />
+          <text x={12} y={0} fill="#22D3EE" fontSize="8.8" fontFamily="JetBrains Mono, monospace">
+            VAD {bargeIn.vad_detection_ms.toFixed(0)}ms
+          </text>
+          <rect x={112} y={-7} width={8} height={7} fill="#F43F5E" rx={1} />
+          <text x={124} y={0} fill="#F43F5E" fontSize="8.8" fontFamily="JetBrains Mono, monospace">
+            FLUSH {bargeIn.buffer_flush_ms.toFixed(0)}ms
+          </text>
+          <rect x={236} y={-7} width={8} height={7} fill="#FBBF24" rx={1} />
+          <text x={248} y={0} fill="#FBBF24" fontSize="8.8" fontFamily="JetBrains Mono, monospace">
+            EXP RAMP {bargeIn.fade_out_ramp_ms.toFixed(0)}ms
+          </text>
+        </g>
       </svg>
     </div>
   );

@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.duplex_dsp import (
     BargeInRequest,
     BargeInResponse,
+    EdgeEconomicsRequest,
+    EdgeEconomicsResponse,
     JitterSimRequest,
     JitterSimResponse,
     LatencyWaterfallRequest,
@@ -16,16 +18,18 @@ from app.duplex_dsp import (
     SlaAuditResponse,
     evaluate_sla_gate,
     simulate_barge_in,
+    simulate_edge_media_economics,
     simulate_latency_waterfall,
     simulate_webrtc_jitter,
 )
 
 app = FastAPI(
     title="Aether Voice Duplex DSP & WebRTC Telemetry API",
-    version="1.0.0",
+    version="2.0.0",
     description=(
         "Full-Duplex Speech-to-Speech (S2S) AI Pipeline, WebRTC NetEQ Adaptive Jitter-Buffer, "
-        "Opus In-Band FEC/PLC, ITU-T G.107 E-Model MOS, and 50ms Silero VAD Barge-In Engine."
+        "Opus In-Band FEC/PLC, ITU-T G.107 E-Model MOS, 50ms Silero VAD Barge-In Engine, and "
+        "Global Edge SFU / TURN-TLS / SIP PSTN Voice FinOps Engine."
     ),
 )
 
@@ -43,8 +47,8 @@ def health() -> dict[str, str]:
     return {
         "status": "ok",
         "service": "aether-voice-duplex",
-        "engine": "itu-g107-neteq-silero-v1",
-        "version": "1.0.0",
+        "engine": "itu-g107-neteq-silero-edge-finops-v2",
+        "version": "2.0.0",
     }
 
 
@@ -82,3 +86,12 @@ def jitter_sim(req: JitterSimRequest) -> JitterSimResponse:
 )
 def sla_audit(req: SlaAuditRequest) -> SlaAuditResponse:
     return evaluate_sla_gate(req)
+
+
+@app.post(
+    "/api/v1/duplex/edge-economics",
+    response_model=EdgeEconomicsResponse,
+    tags=["Edge SFU, TURN & Voice FinOps"],
+)
+def edge_economics(req: EdgeEconomicsRequest) -> EdgeEconomicsResponse:
+    return simulate_edge_media_economics(req)

@@ -20,6 +20,10 @@ from pydantic import BaseModel, Field
 PipelineMode = Literal["native_s2s", "cascaded"]
 PacketStatus = Literal["DELIVERED", "FEC_RECOVERED", "PLC_CONCEALED", "LATE_UNDERRUN"]
 SlaStatus = Literal["PASS", "DEGRADED", "FAIL"]
+EdgeRegionId = Literal["us-east", "eu-frankfurt", "sg-asia", "tyo-edge"]
+IceTransportMode = Literal["direct_ice_udp", "turn_udp", "turn_tls_443"]
+SipCodecMode = Literal["g711_ulaw", "g722_wideband"]
+GpuTierId = Literal["h100_80gb", "l40s_48gb"]
 
 
 # ---------------------------------------------------------------------------
@@ -740,4 +744,445 @@ def evaluate_sla_gate(req: SlaAuditRequest) -> SlaAuditResponse:
         barge_in=barge,
         jitter=jitter,
         recommended_config=recommended_config,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5. Global Edge SFU / TURN Relay, SIP PSTN Bridge & Voice FinOps (v2.0)
+# ---------------------------------------------------------------------------
+
+
+class EdgeEconomicsRequest(BaseModel):
+    caller_region: EdgeRegionId = "us-east"
+    sfu_region: EdgeRegionId = "us-east"
+    ice_transport: IceTransportMode = "direct_ice_udp"
+    turn_fallback_pct: float = Field(default=15.0, ge=0.0, le=100.0)
+    pstn_sip_enabled: bool = False
+    sip_codec: SipCodecMode = "g711_ulaw"
+    concurrent_calls: int = Field(default=1000, ge=50, le=10000)
+    gpu_tier: GpuTierId = "h100_80gb"
+    utilization_target_pct: float = Field(default=72.0, ge=45.0, le=90.0)
+    opus_fec_enabled: bool = True
+    jitter_ms: float = Field(default=20.0, ge=5.0, le=120.0)
+    packet_loss_pct: float = Field(default=1.0, ge=0.0, le=15.0)
+
+
+class PipelineUnitEconomics(BaseModel):
+    pipeline_mode: PipelineMode
+    gpus_required: int
+    sfu_vcpus_required: int
+    sfu_nodes_32c: int
+    gpu_cost_per_1k_min_usd: float
+    sfu_cpu_cost_per_1k_min_usd: float
+    egress_turn_cost_per_1k_min_usd: float
+    pstn_sip_cost_per_1k_min_usd: float
+    orchestration_cost_per_1k_min_usd: float
+    total_cost_per_1k_min_usd: float
+    cost_per_voice_min_usd: float
+    hourly_cluster_spend_usd: float
+    monthly_runrate_usd: float
+
+
+class EdgeRegionEvaluation(BaseModel):
+    region_id: EdgeRegionId
+    region_label: str
+    is_active_sfu: bool
+    is_optimal_rtt: bool
+    base_backbone_rtt_ms: float
+    turn_relay_overhead_ms: float
+    sip_transcode_penalty_ms: float
+    total_edge_rtt_ms: float
+    native_p50_e2e_ms: float
+    native_p95_e2e_ms: float
+    cascaded_p50_e2e_ms: float
+    effective_mos: float
+    meets_150ms_edge_budget: bool
+    native_cost_per_1k_min_usd: float
+    cascaded_cost_per_1k_min_usd: float
+
+
+class EdgeEconomicsResponse(BaseModel):
+    caller_region: EdgeRegionId
+    sfu_region: EdgeRegionId
+    optimal_sfu_region: EdgeRegionId
+    ice_transport: IceTransportMode
+    effective_turn_share_pct: float
+    pstn_sip_enabled: bool
+    sip_codec: SipCodecMode
+    concurrent_calls: int
+    gpu_tier: GpuTierId
+    utilization_target_pct: float
+    base_backbone_rtt_ms: float
+    turn_relay_overhead_ms: float
+    sip_transcode_penalty_ms: float
+    total_edge_rtt_ms: float
+    effective_jitter_ms: float
+    effective_mos: float
+    meets_150ms_edge_budget: bool
+    gb_per_1k_voice_min: float
+    native_s2s: PipelineUnitEconomics
+    cascaded: PipelineUnitEconomics
+    savings_per_1k_min_usd: float
+    savings_pct: float
+    region_matrix: list[EdgeRegionEvaluation]
+
+
+_EDGE_REGIONS: tuple[EdgeRegionId, ...] = ("us-east", "eu-frankfurt", "sg-asia", "tyo-edge")
+
+_REGION_META: dict[EdgeRegionId, dict[str, float | str]] = {
+    "us-east": {
+        "label": "US-East (Ashburn)",
+        "gpu_index": 1.00,
+        "egress_per_gb": 0.050,
+        "turn_udp_ms": 28.0,
+        "turn_tls_ms": 45.0,
+    },
+    "eu-frankfurt": {
+        "label": "EU-Frankfurt (DE-CIX)",
+        "gpu_index": 1.08,
+        "egress_per_gb": 0.060,
+        "turn_udp_ms": 34.0,
+        "turn_tls_ms": 51.0,
+    },
+    "sg-asia": {
+        "label": "SG-Asia (Singapore)",
+        "gpu_index": 1.14,
+        "egress_per_gb": 0.085,
+        "turn_udp_ms": 48.0,
+        "turn_tls_ms": 65.0,
+    },
+    "tyo-edge": {
+        "label": "TYO-Edge (Tokyo)",
+        "gpu_index": 1.12,
+        "egress_per_gb": 0.080,
+        "turn_udp_ms": 42.0,
+        "turn_tls_ms": 59.0,
+    },
+}
+
+_RTT_MATRIX_MS: dict[EdgeRegionId, dict[EdgeRegionId, float]] = {
+    "us-east": {"us-east": 14.0, "eu-frankfurt": 88.0, "sg-asia": 214.0, "tyo-edge": 156.0},
+    "eu-frankfurt": {"us-east": 88.0, "eu-frankfurt": 16.0, "sg-asia": 162.0, "tyo-edge": 208.0},
+    "sg-asia": {"us-east": 214.0, "eu-frankfurt": 162.0, "sg-asia": 18.0, "tyo-edge": 72.0},
+    "tyo-edge": {"us-east": 156.0, "eu-frankfurt": 208.0, "sg-asia": 72.0, "tyo-edge": 15.0},
+}
+
+_GPU_TIER_SPECS: dict[GpuTierId, dict[str, float]] = {
+    "h100_80gb": {
+        "usd_per_hr": 3.20,
+        "native_calls_per_gpu": 36.0,
+        "asr_calls_per_gpu": 120.0,
+        "llm_calls_per_gpu": 42.0,
+        "tts_calls_per_gpu": 85.0,
+    },
+    "l40s_48gb": {
+        "usd_per_hr": 1.45,
+        "native_calls_per_gpu": 18.0,
+        "asr_calls_per_gpu": 65.0,
+        "llm_calls_per_gpu": 20.0,
+        "tts_calls_per_gpu": 48.0,
+    },
+}
+
+
+def _compute_pipeline_unit_economics(
+    pipeline_mode: PipelineMode,
+    region_id: EdgeRegionId,
+    concurrent_calls: int,
+    gpu_tier: GpuTierId,
+    utilization_target_pct: float,
+    effective_turn_share: float,
+    pstn_sip_enabled: bool,
+    sip_codec: SipCodecMode,
+    gb_per_1k_min: float,
+) -> PipelineUnitEconomics:
+    meta = _REGION_META[region_id]
+    gpu_index = float(meta["gpu_index"])
+    egress_per_gb = float(meta["egress_per_gb"])
+    tier = _GPU_TIER_SPECS[gpu_tier]
+    util = utilization_target_pct / 100.0
+
+    if pipeline_mode == "native_s2s":
+        gpus_required = max(1, int(math.ceil(concurrent_calls / (tier["native_calls_per_gpu"] * util))))
+        base_vcpu_per_call = 0.025
+        orch_per_1k_min = 0.45
+    else:
+        cascaded_gpu_per_call = (
+            1.0 / tier["asr_calls_per_gpu"]
+            + 1.0 / tier["llm_calls_per_gpu"]
+            + 1.0 / tier["tts_calls_per_gpu"]
+        )
+        gpus_required = max(3, int(math.ceil((concurrent_calls * cascaded_gpu_per_call) / util)))
+        base_vcpu_per_call = 0.038
+        orch_per_1k_min = 1.65
+
+    sip_vcpu_per_call = 0.0
+    pstn_per_1k_min = 0.0
+    if pstn_sip_enabled:
+        if sip_codec == "g711_ulaw":
+            sip_vcpu_per_call = 0.035
+            pstn_per_1k_min = 8.50
+        else:
+            sip_vcpu_per_call = 0.045
+            pstn_per_1k_min = 9.50
+
+    sfu_vcpus_required = max(4, int(math.ceil((concurrent_calls * (base_vcpu_per_call + sip_vcpu_per_call)) / util)))
+    sfu_nodes_32c = max(2, int(math.ceil(sfu_vcpus_required / 32.0)))
+
+    gpu_hourly_usd = gpus_required * tier["usd_per_hr"] * gpu_index
+    cpu_hourly_usd = sfu_vcpus_required * 0.042 * gpu_index
+    voice_min_per_hr = concurrent_calls * 60.0
+
+    gpu_per_1k_min = (gpu_hourly_usd / voice_min_per_hr) * 1000.0
+    cpu_per_1k_min = (cpu_hourly_usd / voice_min_per_hr) * 1000.0
+
+    sfu_egress_per_1k_min = gb_per_1k_min * egress_per_gb
+    turn_relay_per_1k_min = gb_per_1k_min * (egress_per_gb * 1.65 + 0.04) * effective_turn_share
+    egress_turn_per_1k_min = sfu_egress_per_1k_min + turn_relay_per_1k_min
+
+    total_per_1k_min = (
+        gpu_per_1k_min
+        + cpu_per_1k_min
+        + egress_turn_per_1k_min
+        + pstn_per_1k_min
+        + orch_per_1k_min
+    )
+    cost_per_min = total_per_1k_min / 1000.0
+    hourly_cluster_spend = (total_per_1k_min / 1000.0) * voice_min_per_hr
+    monthly_runrate = hourly_cluster_spend * 730.0 * 0.35
+
+    return PipelineUnitEconomics(
+        pipeline_mode=pipeline_mode,
+        gpus_required=gpus_required,
+        sfu_vcpus_required=sfu_vcpus_required,
+        sfu_nodes_32c=sfu_nodes_32c,
+        gpu_cost_per_1k_min_usd=_r2(gpu_per_1k_min),
+        sfu_cpu_cost_per_1k_min_usd=_r2(cpu_per_1k_min),
+        egress_turn_cost_per_1k_min_usd=_r2(egress_turn_per_1k_min),
+        pstn_sip_cost_per_1k_min_usd=_r2(pstn_per_1k_min),
+        orchestration_cost_per_1k_min_usd=_r2(orch_per_1k_min),
+        total_cost_per_1k_min_usd=_r2(total_per_1k_min),
+        cost_per_voice_min_usd=round(cost_per_min, 5),
+        hourly_cluster_spend_usd=_r2(hourly_cluster_spend),
+        monthly_runrate_usd=_r2(monthly_runrate),
+    )
+
+
+def _evaluate_region_latency_and_mos(
+    caller_region: EdgeRegionId,
+    sfu_region: EdgeRegionId,
+    ice_transport: IceTransportMode,
+    pstn_sip_enabled: bool,
+    sip_codec: SipCodecMode,
+    opus_fec_enabled: bool,
+    jitter_ms: float,
+    packet_loss_pct: float,
+) -> tuple[float, float, float, float, float, float, float, float]:
+    meta = _REGION_META[sfu_region]
+    base_rtt = _RTT_MATRIX_MS[caller_region][sfu_region]
+    if ice_transport == "direct_ice_udp":
+        turn_overhead = 0.0
+        turn_jitter_add = 0.0
+    elif ice_transport == "turn_udp":
+        turn_overhead = float(meta["turn_udp_ms"])
+        turn_jitter_add = 4.0
+    else:
+        turn_overhead = float(meta["turn_tls_ms"])
+        turn_jitter_add = 10.0
+
+    if pstn_sip_enabled:
+        if sip_codec == "g711_ulaw":
+            sip_penalty = 40.0
+            sip_ie_penalty = 6.5
+        else:
+            sip_penalty = 30.0
+            sip_ie_penalty = 2.2
+    else:
+        sip_penalty = 0.0
+        sip_ie_penalty = 0.0
+
+    total_edge_rtt = _r2(base_rtt + turn_overhead + sip_penalty)
+    eff_jitter = _r2(min(120.0, jitter_ms + turn_jitter_add))
+
+    wf = simulate_latency_waterfall(
+        LatencyWaterfallRequest(
+            mode="native_s2s",
+            jitter_ms=eff_jitter,
+            network_rtt_ms=min(400.0, total_edge_rtt),
+            packet_loss_pct=packet_loss_pct,
+            opus_fec_enabled=opus_fec_enabled,
+            model_load_factor=1.0,
+        )
+    )
+
+    native_p50 = _r2(wf.active.p50_e2e_ms + sip_penalty * 0.5)
+    native_p95 = _r2(wf.active.p95_e2e_ms + sip_penalty * 0.65)
+    cascaded_p50 = _r2(wf.comparison.p50_e2e_ms + sip_penalty * 0.5)
+
+    # Apply PSTN narrowband/wideband codec transcoding impairment on top of ITU-T G.107 R-Factor
+    r_adj = _clamp(wf.active.r_factor - sip_ie_penalty, 0.0, 100.0)
+    if r_adj <= 0.0:
+        eff_mos = 1.0
+    elif r_adj >= 100.0:
+        eff_mos = 4.5
+    else:
+        eff_mos = _r2(
+            _clamp(1.0 + 0.035 * r_adj + r_adj * (r_adj - 60.0) * (100.0 - r_adj) * 7.0e-6, 1.0, 4.5)
+        )
+
+    return (
+        _r2(base_rtt),
+        _r2(turn_overhead),
+        _r2(sip_penalty),
+        total_edge_rtt,
+        eff_jitter,
+        native_p50,
+        native_p95,
+        eff_mos,
+    )
+
+
+def simulate_edge_media_economics(req: EdgeEconomicsRequest) -> EdgeEconomicsResponse:
+    """
+    Model global multi-region Edge SFU placement, Direct ICE vs TURN-TLS relay penalty,
+    SIP Trunk PSTN G.711/G.722 -> Opus transcoding penalty, and 1,000-call GPU/CPU S2S
+    cluster sizing ($/1,000 voice minutes Native S2S vs Cascaded Whisper+LLM+TTS).
+    """
+    effective_turn_share = 1.0 if req.ice_transport != "direct_ice_udp" else (req.turn_fallback_pct / 100.0)
+    # Bidirectional Opus media + ~18% RTP/SRTP/UDP header overhead
+    per_dir_kbps = 36.0 if req.opus_fec_enabled else 28.0
+    total_kbps = per_dir_kbps * 2.0 * 1.18
+    gb_per_1k_min = _r3((total_kbps * 1000.0 / 8.0) * (1000.0 * 60.0) / 1.0e9)
+
+    optimal_sfu_region: EdgeRegionId = min(
+        _EDGE_REGIONS,
+        key=lambda rid: _RTT_MATRIX_MS[req.caller_region][rid],
+    )
+
+    region_matrix: list[EdgeRegionEvaluation] = []
+    active_metrics: tuple[float, float, float, float, float, float, float, float] | None = None
+
+    for rid in _EDGE_REGIONS:
+        metrics = _evaluate_region_latency_and_mos(
+            caller_region=req.caller_region,
+            sfu_region=rid,
+            ice_transport=req.ice_transport,
+            pstn_sip_enabled=req.pstn_sip_enabled,
+            sip_codec=req.sip_codec,
+            opus_fec_enabled=req.opus_fec_enabled,
+            jitter_ms=req.jitter_ms,
+            packet_loss_pct=req.packet_loss_pct,
+        )
+        base_rtt, turn_ov, sip_pen, tot_rtt, eff_j, nat_p50, nat_p95, eff_mos = metrics
+        wf_casc = simulate_latency_waterfall(
+            LatencyWaterfallRequest(
+                mode="cascaded",
+                jitter_ms=eff_j,
+                network_rtt_ms=min(400.0, tot_rtt),
+                packet_loss_pct=req.packet_loss_pct,
+                opus_fec_enabled=req.opus_fec_enabled,
+                model_load_factor=1.0,
+            )
+        )
+        casc_p50 = _r2(wf_casc.active.p50_e2e_ms + sip_pen * 0.5)
+
+        nat_econ = _compute_pipeline_unit_economics(
+            pipeline_mode="native_s2s",
+            region_id=rid,
+            concurrent_calls=req.concurrent_calls,
+            gpu_tier=req.gpu_tier,
+            utilization_target_pct=req.utilization_target_pct,
+            effective_turn_share=effective_turn_share,
+            pstn_sip_enabled=req.pstn_sip_enabled,
+            sip_codec=req.sip_codec,
+            gb_per_1k_min=gb_per_1k_min,
+        )
+        casc_econ = _compute_pipeline_unit_economics(
+            pipeline_mode="cascaded",
+            region_id=rid,
+            concurrent_calls=req.concurrent_calls,
+            gpu_tier=req.gpu_tier,
+            utilization_target_pct=req.utilization_target_pct,
+            effective_turn_share=effective_turn_share,
+            pstn_sip_enabled=req.pstn_sip_enabled,
+            sip_codec=req.sip_codec,
+            gb_per_1k_min=gb_per_1k_min,
+        )
+
+        region_matrix.append(
+            EdgeRegionEvaluation(
+                region_id=rid,
+                region_label=str(_REGION_META[rid]["label"]),
+                is_active_sfu=(rid == req.sfu_region),
+                is_optimal_rtt=(rid == optimal_sfu_region),
+                base_backbone_rtt_ms=base_rtt,
+                turn_relay_overhead_ms=turn_ov,
+                sip_transcode_penalty_ms=sip_pen,
+                total_edge_rtt_ms=tot_rtt,
+                native_p50_e2e_ms=nat_p50,
+                native_p95_e2e_ms=nat_p95,
+                cascaded_p50_e2e_ms=casc_p50,
+                effective_mos=eff_mos,
+                meets_150ms_edge_budget=(tot_rtt <= 150.0),
+                native_cost_per_1k_min_usd=nat_econ.total_cost_per_1k_min_usd,
+                cascaded_cost_per_1k_min_usd=casc_econ.total_cost_per_1k_min_usd,
+            )
+        )
+
+        if rid == req.sfu_region:
+            active_metrics = metrics
+
+    assert active_metrics is not None
+    base_rtt, turn_ov, sip_pen, tot_rtt, eff_j, _, _, eff_mos = active_metrics
+
+    native_s2s_econ = _compute_pipeline_unit_economics(
+        pipeline_mode="native_s2s",
+        region_id=req.sfu_region,
+        concurrent_calls=req.concurrent_calls,
+        gpu_tier=req.gpu_tier,
+        utilization_target_pct=req.utilization_target_pct,
+        effective_turn_share=effective_turn_share,
+        pstn_sip_enabled=req.pstn_sip_enabled,
+        sip_codec=req.sip_codec,
+        gb_per_1k_min=gb_per_1k_min,
+    )
+    cascaded_econ = _compute_pipeline_unit_economics(
+        pipeline_mode="cascaded",
+        region_id=req.sfu_region,
+        concurrent_calls=req.concurrent_calls,
+        gpu_tier=req.gpu_tier,
+        utilization_target_pct=req.utilization_target_pct,
+        effective_turn_share=effective_turn_share,
+        pstn_sip_enabled=req.pstn_sip_enabled,
+        sip_codec=req.sip_codec,
+        gb_per_1k_min=gb_per_1k_min,
+    )
+
+    savings_usd = _r2(cascaded_econ.total_cost_per_1k_min_usd - native_s2s_econ.total_cost_per_1k_min_usd)
+    savings_pct = _r2((savings_usd / max(0.01, cascaded_econ.total_cost_per_1k_min_usd)) * 100.0)
+
+    return EdgeEconomicsResponse(
+        caller_region=req.caller_region,
+        sfu_region=req.sfu_region,
+        optimal_sfu_region=optimal_sfu_region,
+        ice_transport=req.ice_transport,
+        effective_turn_share_pct=_r2(effective_turn_share * 100.0),
+        pstn_sip_enabled=req.pstn_sip_enabled,
+        sip_codec=req.sip_codec,
+        concurrent_calls=req.concurrent_calls,
+        gpu_tier=req.gpu_tier,
+        utilization_target_pct=_r2(req.utilization_target_pct),
+        base_backbone_rtt_ms=base_rtt,
+        turn_relay_overhead_ms=turn_ov,
+        sip_transcode_penalty_ms=sip_pen,
+        total_edge_rtt_ms=tot_rtt,
+        effective_jitter_ms=eff_j,
+        effective_mos=eff_mos,
+        meets_150ms_edge_budget=(tot_rtt <= 150.0),
+        gb_per_1k_voice_min=gb_per_1k_min,
+        native_s2s=native_s2s_econ,
+        cascaded=cascaded_econ,
+        savings_per_1k_min_usd=savings_usd,
+        savings_pct=savings_pct,
+        region_matrix=region_matrix,
     )

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { BargeInResponse, PipelineMode } from "../engines/duplexEngine";
+import type { StudioTranslations } from "../i18n/translations";
 
 export type CameraPreset = "WAVEGUIDE" | "AEC_CORE" | "TOP";
 
@@ -13,6 +14,7 @@ interface AcousticWaveguide3DProps {
   cameraPreset: CameraPreset;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onFireBargeIn: () => void;
+  t: StudioTranslations;
 }
 
 type InterruptPhase = "FULL_DUPLEX_IDLE" | "VAD_DETECTING" | "EXPONENTIAL_FADE" | "TURN_YIELDED" | "ECHO_LOOP_FAULT";
@@ -58,6 +60,7 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
   cameraPreset,
   onCameraPresetChange,
   onFireBargeIn,
+  t,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -566,7 +569,7 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
     <div className="waveguide-stage">
       <div className="waveguide-hud-top">
         <div className="waveguide-hud-left">
-          <span className="hud-kicker">3D DUAL-STREAM ACOUSTIC WAVEGUIDE</span>
+          <span className="hud-kicker">{t.waveguideKicker}</span>
           <span className={`hud-badge ${phaseClass}`}>{phase.replace(/_/g, " ")}</span>
         </div>
         <div className="camera-preset-group" role="group" aria-label="Camera Presets">
@@ -580,7 +583,7 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
                 onCameraPresetChange(preset);
               }}
             >
-              {preset === "AEC_CORE" ? "AEC CORE" : preset}
+              {preset === "WAVEGUIDE" ? t.camWaveguide : preset === "AEC_CORE" ? t.camAecCore : t.camTop}
             </button>
           ))}
         </div>
@@ -594,7 +597,7 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
             telemetry remains active.
           </p>
           <button type="button" className="btn-barge" onClick={onFireBargeIn}>
-            FIRE HUMAN BARGE-IN ({bargeIn.effective_cut_ms} MS CUT)
+            {t.fireBargeIn} ({bargeIn.effective_cut_ms} MS)
           </button>
         </div>
       ) : (
@@ -608,18 +611,26 @@ export const AcousticWaveguide3D: React.FC<AcousticWaveguide3DProps> = ({
       <div className="waveguide-hud-bottom">
         <div className="channel-legend">
           <span className="legend-dot dot-cyan" />
-          <span>CH-A USER UPLINK (MIC)</span>
+          <span>{t.chUplink}</span>
           <span className="legend-sep">|</span>
           <span className="legend-dot dot-amber" />
-          <span>CH-B AI DOWNLINK (GAIN {(liveAiGain * 100).toFixed(0)}%)</span>
+          <span>
+            {t.chDownlink} {(liveAiGain * 100).toFixed(0)}%)
+          </span>
           <span className="legend-sep">|</span>
           <span className="legend-dot dot-crimson" />
-          <span>50MS VAD / AEC CORE ({bargeIn.aec_guard_healthy ? "ERLE LOCKED" : "ECHO BLEED"})</span>
+          <span>
+            {t.chVadCore} ({bargeIn.aec_guard_healthy ? t.erleLocked : t.echoBleed})
+          </span>
         </div>
         <div className="waveguide-hud-metrics">
           <span>MOS {mosScore.toFixed(2)}</span>
-          <span>CUT {bargeIn.effective_cut_ms.toFixed(0)}ms</span>
-          <span>ERLE {bargeIn.required_erle_db.toFixed(0)}dB MIN</span>
+          <span>
+            {t.cutBadgePrefix} {bargeIn.effective_cut_ms.toFixed(0)}ms
+          </span>
+          <span>
+            ERLE {bargeIn.required_erle_db.toFixed(0)}dB {t.erleMin}
+          </span>
         </div>
       </div>
     </div>

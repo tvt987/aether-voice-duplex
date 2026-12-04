@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.duplex_dsp import (
     BargeInRequest,
+    EdgeEconomicsRequest,
     JitterSimRequest,
     LatencyWaterfallRequest,
     SlaAuditRequest,
@@ -14,6 +15,7 @@ from app.duplex_dsp import (
     compute_fec_recovery_ratio,
     evaluate_sla_gate,
     simulate_barge_in,
+    simulate_edge_media_economics,
     simulate_latency_waterfall,
     simulate_webrtc_jitter,
 )
@@ -353,3 +355,200 @@ def test_api_sla_audit_and_validation_error() -> None:
 
     bad_resp = client.post("/api/v1/webrtc/jitter-sim", json={"jitter_ms": 500.0})
     assert bad_resp.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# 7. Global Edge SFU / TURN Relay, SIP PSTN Bridge & Voice FinOps Tests (v2.0)
+# ---------------------------------------------------------------------------
+
+
+def test_edge_economics_us_east_direct_ice_baseline() -> None:
+    res = simulate_edge_media_economics(
+        EdgeEconomicsRequest(
+            caller_region="us-east",
+            sfu_region="us-east",
+            ice_transport="direct_ice_udp",
+            turn_fallback_pct=15.0,
+            pstn_sip_enabled=False,
+            concurrent_calls=1000,
+            gpu_tier="h100_80gb",
+            utilization_target_pct=72.0,
+        )
+    )
+    assert res.optimal_sfu_region == "us-east"
+    assert res.base_backbone_rtt_ms == pytest.approx(14.0, abs=0.01)
+    assert res.turn_relay_overhead_ms == 0.0
+    assert res.sip_transcode_penalty_ms == 0.0
+    assert res.total_edge_rtt_ms == pytest.approx(14.0, abs=0.01)
+    assert res.meets_150ms_edge_budget is True
+    assert res.native_s2s.gpus_required == 39
+    assert res.cascaded.gpus_required == 61
+    assert res.native_s2s.total_cost_per_1k_min_usd < res.cascaded.total_cost_per_1k_min_usd
+    assert res.savings_pct > 40.0
+
+
+def test_edge_economics_turn_udp_vs_turn_tls_443_penalties() -> None:
+    for region, expected_udp, expected_tls in [
+        ("us-east", 28.0, 45.0),
+        ("eu-frankfurt", 34.0, 51.0),
+        ("tyo-edge", 42.0, 59.0),
+        ("sg-asia", 48.0, 65.0),
+    ]:
+        udp = simulate_edge_media_economics(
+            EdgeEconomicsRequest(caller_region=region, sfu_region=region, ice_transport="turn_udp")
+        )
+        tls = simulate_edge_media_economics(
+            EdgeEconomicsRequest(caller_region=region, sfu_region=region, ice_transport="turn_tls_443")
+        )
+        assert udp.turn_relay_overhead_ms == pytest.approx(expected_udp, abs=0.01)
+        assert tls.turn_relay_overhead_ms == pytest.approx(expected_tls, abs=0.01)
+        assert 28.0 <= udp.turn_relay_overhead_ms <= 65.0
+        assert 28.0 <= tls.turn_relay_overhead_ms <= 65.0
+        assert tls.total_edge_rtt_ms > udp.total_edge_rtt_ms
+        assert tls.effective_jitter_ms > udp.effective_jitter_ms
+
+
+def test_edge_economics_cross_region_placement_flags_optimal_pop() -> None:
+    res = simulate_edge_media_economics(
+        EdgeEconomicsRequest(
+            caller_region="sg-asia",
+            sfu_region="us-east",
+            ice_transport="direct_ice_udp",
+        )
+    )
+    assert res.optimal_sfu_region == "sg-asia"
+    assert res.base_backbone_rtt_ms == pytest.approx(214.0, abs=0.01)
+    assert res.meets_150ms_edge_budget is False
+    sg_row = next(r for r in res.region_matrix if r.region_id == "sg-asia")
+    us_row = next(r for r in res.region_matrix if r.region_id == "us-east")
+    assert sg_row.is_optimal_rtt is True
+    assert us_row.is_active_sfu is True
+    assert sg_row.total_edge_rtt_ms < us_row.total_edge_rtt_ms - 180.0
+
+
+def test_edge_economics_pstn_sip_g711_transcoding_penalty_and_cost() -> None:
+    webrtc = simulate_edge_media_economics(
+        EdgeEconomicsRequest(caller_region="eu-frankfurt", sfu_region="eu-frankfurt", pstn_sip_enabled=False)
+    )
+    pstn = simulate_edge_media_economics(
+        EdgeEconomicsRequest(
+            caller_region="eu-frankfurt",
+            sfu_region="eu-frankfurt",
+            pstn_sip_enabled=True,
+            sip_codec="g711_ulaw",
+        )
+    )
+    assert pstn.sip_transcode_penalty_ms == pytest.approx(40.0, abs=0.01)
+    assert pstn.total_edge_rtt_ms == pytest.approx(webrtc.total_edge_rtt_ms + 40.0, abs=0.01)
+    assert pstn.effective_mos < webrtc.effective_mos - 0.10
+    assert pstn.native_s2s.pstn_sip_cost_per_1k_min_usd == pytest.approx(8.50, abs=0.01)
+    assert pstn.native_s2s.sfu_vcpus_required > webrtc.native_s2s.sfu_vcpus_required
+
+
+def test_edge_economics_pstn_sip_g722_wideband_outperforms_g711_mos() -> None:
+    g711 = simulate_edge_media_economics(
+        EdgeEconomicsRequest(pstn_sip_enabled=True, sip_codec="g711_ulaw")
+    )
+    g722 = simulate_edge_media_economics(
+        EdgeEconomicsRequest(pstn_sip_enabled=True, sip_codec="g722_wideband")
+    )
+    assert g722.sip_transcode_penalty_ms == pytest.approx(30.0, abs=0.01)
+    assert g722.total_edge_rtt_ms < g711.total_edge_rtt_ms
+    assert g722.effective_mos > g711.effective_mos
+    assert g722.native_s2s.pstn_sip_cost_per_1k_min_usd == pytest.approx(9.50, abs=0.01)
+
+
+def test_edge_economics_gpu_cluster_sizing_h100_vs_l40s() -> None:
+    h100 = simulate_edge_media_economics(
+        EdgeEconomicsRequest(concurrent_calls=1000, gpu_tier="h100_80gb", utilization_target_pct=72.0)
+    )
+    l40s = simulate_edge_media_economics(
+        EdgeEconomicsRequest(concurrent_calls=1000, gpu_tier="l40s_48gb", utilization_target_pct=72.0)
+    )
+    # L40S handles fewer calls per GPU so requires ~2x GPUs, yet lower hourly price makes $/1k min competitive
+    assert l40s.native_s2s.gpus_required > h100.native_s2s.gpus_required
+    assert l40s.cascaded.gpus_required > h100.cascaded.gpus_required
+    assert l40s.native_s2s.total_cost_per_1k_min_usd < l40s.cascaded.total_cost_per_1k_min_usd
+
+
+def test_edge_economics_utilization_headroom_scales_gpu_count_and_cost() -> None:
+    tight = simulate_edge_media_economics(EdgeEconomicsRequest(utilization_target_pct=85.0))
+    conservative = simulate_edge_media_economics(EdgeEconomicsRequest(utilization_target_pct=50.0))
+    assert conservative.native_s2s.gpus_required > tight.native_s2s.gpus_required
+    assert conservative.native_s2s.gpu_cost_per_1k_min_usd > tight.native_s2s.gpu_cost_per_1k_min_usd
+
+
+def test_edge_economics_turn_tls_increases_relay_egress_cost() -> None:
+    direct_zero = simulate_edge_media_economics(
+        EdgeEconomicsRequest(ice_transport="direct_ice_udp", turn_fallback_pct=0.0)
+    )
+    turn_tls = simulate_edge_media_economics(
+        EdgeEconomicsRequest(ice_transport="turn_tls_443", turn_fallback_pct=0.0)
+    )
+    assert direct_zero.effective_turn_share_pct == 0.0
+    assert turn_tls.effective_turn_share_pct == 100.0
+    assert turn_tls.native_s2s.egress_turn_cost_per_1k_min_usd > direct_zero.native_s2s.egress_turn_cost_per_1k_min_usd
+
+
+def test_edge_economics_all_four_regions_matrix_complete() -> None:
+    res = simulate_edge_media_economics(EdgeEconomicsRequest(caller_region="tyo-edge", sfu_region="eu-frankfurt"))
+    assert len(res.region_matrix) == 4
+    region_ids = [r.region_id for r in res.region_matrix]
+    assert region_ids == ["us-east", "eu-frankfurt", "sg-asia", "tyo-edge"]
+    assert sum(1 for r in res.region_matrix if r.is_optimal_rtt) == 1
+    assert sum(1 for r in res.region_matrix if r.is_active_sfu) == 1
+    assert res.optimal_sfu_region == "tyo-edge"
+
+
+def test_edge_economics_scales_concurrent_calls_monotonically() -> None:
+    small = simulate_edge_media_economics(EdgeEconomicsRequest(concurrent_calls=100))
+    mid = simulate_edge_media_economics(EdgeEconomicsRequest(concurrent_calls=1000))
+    large = simulate_edge_media_economics(EdgeEconomicsRequest(concurrent_calls=5000))
+    assert small.native_s2s.gpus_required < mid.native_s2s.gpus_required < large.native_s2s.gpus_required
+    assert small.native_s2s.sfu_vcpus_required < mid.native_s2s.sfu_vcpus_required < large.native_s2s.sfu_vcpus_required
+    assert small.native_s2s.monthly_runrate_usd < mid.native_s2s.monthly_runrate_usd < large.native_s2s.monthly_runrate_usd
+
+
+def test_edge_economics_opus_fec_increases_gb_per_1k_min() -> None:
+    fec_on = simulate_edge_media_economics(EdgeEconomicsRequest(opus_fec_enabled=True))
+    fec_off = simulate_edge_media_economics(EdgeEconomicsRequest(opus_fec_enabled=False))
+    assert fec_on.gb_per_1k_voice_min > fec_off.gb_per_1k_voice_min
+
+
+def test_api_edge_economics_endpoint_success() -> None:
+    resp = client.post(
+        "/api/v1/duplex/edge-economics",
+        json={
+            "caller_region": "sg-asia",
+            "sfu_region": "sg-asia",
+            "ice_transport": "turn_tls_443",
+            "pstn_sip_enabled": True,
+            "sip_codec": "g711_ulaw",
+            "concurrent_calls": 1000,
+            "gpu_tier": "h100_80gb",
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["optimal_sfu_region"] == "sg-asia"
+    assert data["turn_relay_overhead_ms"] == pytest.approx(65.0, abs=0.01)
+    assert data["sip_transcode_penalty_ms"] == pytest.approx(40.0, abs=0.01)
+    assert data["total_edge_rtt_ms"] == pytest.approx(123.0, abs=0.01)
+    assert data["meets_150ms_edge_budget"] is True
+    assert len(data["region_matrix"]) == 4
+    assert data["native_s2s"]["total_cost_per_1k_min_usd"] < data["cascaded"]["total_cost_per_1k_min_usd"]
+
+
+def test_api_edge_economics_endpoint_validation_error() -> None:
+    bad_region = client.post("/api/v1/duplex/edge-economics", json={"caller_region": "mars-1"})
+    assert bad_region.status_code == 422
+    bad_calls = client.post("/api/v1/duplex/edge-economics", json={"concurrent_calls": 50000})
+    assert bad_calls.status_code == 422
+
+
+def test_api_health_reports_v2_engine() -> None:
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["version"] == "2.0.0"
+    assert "edge-finops-v2" in body["engine"]

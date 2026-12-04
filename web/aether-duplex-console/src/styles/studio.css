@@ -34,11 +34,13 @@ body {
 
 .studio-shell {
   max-width: 1460px;
+  width: 100%;
   margin: 0 auto;
   padding: 16px 20px 32px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 /* Header Rack */
@@ -50,13 +52,55 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
 }
 
 .brand-block {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  flex: 1 1 340px;
+}
+
+.brand-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Bilingual EN / VI Switcher */
+.locale-toggle {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-void);
+  flex-shrink: 0;
+}
+
+.locale-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.locale-btn:hover {
+  color: var(--text-primary);
+}
+
+.locale-btn.active {
+  background: rgba(34, 211, 238, 0.16);
+  color: var(--cyan-uplink);
 }
 
 .brand-eyebrow {
@@ -130,7 +174,7 @@ body {
 /* Navigation Workbench Tabs */
 .workbench-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -139,12 +183,13 @@ body {
   border: 1px solid var(--border-anodized);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  padding: 11px 14px;
+  letter-spacing: 0.05em;
+  padding: 10px 12px;
   text-align: left;
   cursor: pointer;
+  min-width: 0;
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
 
@@ -160,26 +205,33 @@ body {
   box-shadow: inset 0 -2px 0 0 var(--cyan-uplink);
 }
 
-/* Primary Grid Layouts */
+/* Primary Grid Layouts (minmax(0, 1fr) prevents pre/table blowout) */
 .arena-grid {
   display: grid;
-  grid-template-columns: 1.55fr 1fr;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
 
 .two-col-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   align-items: start;
 }
 
 .lab-grid {
   display: grid;
-  grid-template-columns: 360px 1fr;
+  grid-template-columns: minmax(0, 370px) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
+}
+
+.arena-grid > *,
+.two-col-grid > *,
+.lab-grid > *,
+.sla-grid > * {
+  min-width: 0;
 }
 
 /* Rack Panel Base */
@@ -190,15 +242,19 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .panel-header-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   border-bottom: 1px solid var(--border-anodized);
   padding-bottom: 10px;
+  min-width: 0;
 }
 
 .panel-eyebrow {
@@ -580,6 +636,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .svg-panel-header {
@@ -620,16 +678,16 @@ body {
   border: 1px solid var(--border-anodized);
 }
 
-/* KPI Grid in NetEQ Lab */
+/* KPI Grid in NetEQ & Edge Lab */
 .kpi-strip-4 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
 .preset-row {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -652,8 +710,11 @@ body {
 
 /* Telemetry Table */
 .table-wrap {
-  max-height: 220px;
+  max-height: 240px;
   overflow-y: auto;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
   border: 1px solid var(--border-anodized);
   background: var(--bg-void);
 }
@@ -675,12 +736,113 @@ body {
   border-bottom: 1px solid var(--border-anodized);
   font-weight: 600;
   letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .studio-table td {
   padding: 6px 10px;
   border-bottom: 1px solid #18181c;
   color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.studio-table tbody tr.row-clickable {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.studio-table tbody tr.row-clickable:hover {
+  background: rgba(34, 211, 238, 0.06);
+}
+
+.studio-table tbody tr.row-active {
+  background: rgba(34, 211, 238, 0.12);
+}
+
+/* Edge Media Router Controls */
+.chip-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.chip-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.chip-btn {
+  background: var(--bg-void);
+  border: 1px solid var(--border-anodized);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 7px 8px;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.chip-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.chip-btn.active {
+  border-color: var(--cyan-uplink);
+  color: var(--cyan-uplink);
+  background: rgba(34, 211, 238, 0.11);
+}
+
+.chip-btn.active-emerald {
+  border-color: var(--emerald-nominal);
+  color: var(--emerald-nominal);
+  background: rgba(16, 185, 129, 0.11);
+}
+
+.chip-btn.active-amber {
+  border-color: var(--amber-downlink);
+  color: var(--amber-downlink);
+  background: rgba(251, 191, 36, 0.11);
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.link-btn {
+  border: none;
+  background: transparent;
+  color: var(--emerald-nominal);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.link-btn:hover {
+  color: var(--cyan-uplink);
 }
 
 /* SLA Scorecard */
@@ -710,7 +872,7 @@ body {
 
 .sla-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -721,6 +883,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .sla-card.pass {
@@ -746,9 +909,14 @@ body {
 
 .sla-numbers {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 6px 16px;
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+.sla-numbers > span {
+  white-space: nowrap;
 }
 
 .sla-remediation {
@@ -766,7 +934,10 @@ body {
   font-size: 11px;
   line-height: 1.5;
   color: #d4d4d8;
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: auto;
   margin: 0;
   max-height: 310px;
 }
@@ -784,20 +955,29 @@ body {
 }
 
 @media (max-width: 1120px) {
+  .workbench-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .arena-grid,
   .lab-grid,
   .two-col-grid,
   .sla-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .kpi-strip-4 {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 720px) {
+  .studio-shell {
+    padding: 12px 12px 24px;
+  }
   .workbench-tabs {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chip-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
   }
   .waveguide-canvas-mount {
     height: 320px;

@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { TRANSLATIONS } from "../i18n/translations";
 import {
   buildLiveKitAgentJsonConfig,
+  buildLiveKitSipTrunkYaml,
+  buildVoiceOpsScorecardJson,
   buildWebRtcSdpFragment,
   computeEModelMos,
   computeFecRecoveryRatio,
+  EDGE_REGIONS,
   evaluateSlaGate,
   simulateBargeIn,
+  simulateEdgeMediaEconomics,
   simulateLatencyWaterfall,
   simulateWebRtcJitter,
 } from "./duplexEngine";
@@ -271,5 +276,219 @@ describe("Aether Voice Duplex TypeScript DSP Twin", () => {
     expect(wf.active.mos_score).toBeLessThanOrEqual(4.5);
     expect(Number.isFinite(jit.target_buffer_ms)).toBe(true);
     expect(jit.target_buffer_ms).toBeLessThanOrEqual(320);
+  });
+
+  // -------------------------------------------------------------------------
+  // v2.0 Global Edge SFU / TURN Relay, SIP PSTN & Voice FinOps Twin Parity
+  // -------------------------------------------------------------------------
+
+  it("matches Python golden parity for US-East Direct ICE 1,000-call H100 FinOps baseline", () => {
+    const res = simulateEdgeMediaEconomics({});
+    expect(res.optimal_sfu_region).toBe("us-east");
+    expect(res.total_edge_rtt_ms).toBe(14);
+    expect(res.effective_mos).toBeCloseTo(4.25, 2);
+    expect(res.gb_per_1k_voice_min).toBeCloseTo(0.637, 3);
+    expect(res.native_s2s.gpus_required).toBe(39);
+    expect(res.native_s2s.sfu_vcpus_required).toBe(35);
+    expect(res.native_s2s.sfu_nodes_32c).toBe(2);
+    expect(res.native_s2s.total_cost_per_1k_min_usd).toBeCloseTo(2.6, 2);
+    expect(res.native_s2s.monthly_runrate_usd).toBeCloseTo(39828.18, 2);
+    expect(res.cascaded.gpus_required).toBe(61);
+    expect(res.cascaded.total_cost_per_1k_min_usd).toBeCloseTo(4.98, 2);
+    expect(res.savings_per_1k_min_usd).toBeCloseTo(2.38, 2);
+    expect(res.savings_pct).toBeCloseTo(47.79, 2);
+  });
+
+  it("matches Python golden parity for SG-Asia TURN-TLS 443 + SIP PSTN G.711 bridge", () => {
+    const res = simulateEdgeMediaEconomics({
+      caller_region: "sg-asia",
+      sfu_region: "sg-asia",
+      ice_transport: "turn_tls_443",
+      pstn_sip_enabled: true,
+      sip_codec: "g711_ulaw",
+      concurrent_calls: 1000,
+      gpu_tier: "h100_80gb",
+    });
+    expect(res.turn_relay_overhead_ms).toBe(65);
+    expect(res.sip_transcode_penalty_ms).toBe(40);
+    expect(res.total_edge_rtt_ms).toBe(123);
+    expect(res.effective_mos).toBeCloseTo(3.98, 2);
+    expect(res.native_s2s.sfu_vcpus_required).toBe(84);
+    expect(res.native_s2s.total_cost_per_1k_min_usd).toBeCloseTo(11.56, 2);
+    expect(res.cascaded.total_cost_per_1k_min_usd).toBeCloseTo(14.11, 2);
+    expect(res.savings_pct).toBeCloseTo(18.07, 2);
+  });
+
+  it("applies +28..65ms TURN relay overhead across all 4 global Edge PoPs", () => {
+    for (const region of EDGE_REGIONS) {
+      const udp = simulateEdgeMediaEconomics({
+        caller_region: region,
+        sfu_region: region,
+        ice_transport: "turn_udp",
+      });
+      const tls = simulateEdgeMediaEconomics({
+        caller_region: region,
+        sfu_region: region,
+        ice_transport: "turn_tls_443",
+      });
+      expect(udp.turn_relay_overhead_ms).toBeGreaterThanOrEqual(28);
+      expect(udp.turn_relay_overhead_ms).toBeLessThanOrEqual(48);
+      expect(tls.turn_relay_overhead_ms).toBeGreaterThanOrEqual(45);
+      expect(tls.turn_relay_overhead_ms).toBeLessThanOrEqual(65);
+      expect(tls.total_edge_rtt_ms).toBeGreaterThan(udp.total_edge_rtt_ms);
+    }
+  });
+
+  it("identifies optimal lowest-RTT Edge PoP and flags cross-region budget breach", () => {
+    const res = simulateEdgeMediaEconomics({
+      caller_region: "sg-asia",
+      sfu_region: "us-east",
+      ice_transport: "direct_ice_udp",
+    });
+    expect(res.optimal_sfu_region).toBe("sg-asia");
+    expect(res.base_backbone_rtt_ms).toBe(214);
+    expect(res.meets_150ms_edge_budget).toBe(false);
+    expect(res.region_matrix).toHaveLength(4);
+    const optimalRow = res.region_matrix.find((r) => r.is_optimal_rtt);
+    expect(optimalRow?.region_id).toBe("sg-asia");
+    expect(optimalRow?.meets_150ms_edge_budget).toBe(true);
+  });
+
+  it("adds +40ms G.711 transcoding latency, $8.50/1k min trunk cost, and MOS cap when PSTN SIP is enabled", () => {
+    const pureWebRtc = simulateEdgeMediaEconomics({
+      caller_region: "eu-frankfurt",
+      sfu_region: "eu-frankfurt",
+      pstn_sip_enabled: false,
+    });
+    const pstnG711 = simulateEdgeMediaEconomics({
+      caller_region: "eu-frankfurt",
+      sfu_region: "eu-frankfurt",
+      pstn_sip_enabled: true,
+      sip_codec: "g711_ulaw",
+    });
+    expect(pstnG711.sip_transcode_penalty_ms).toBe(40);
+    expect(pstnG711.total_edge_rtt_ms).toBe(pureWebRtc.total_edge_rtt_ms + 40);
+    expect(pstnG711.native_s2s.pstn_sip_cost_per_1k_min_usd).toBe(8.5);
+    expect(pstnG711.native_s2s.sfu_vcpus_required).toBeGreaterThan(
+      pureWebRtc.native_s2s.sfu_vcpus_required
+    );
+    expect(pstnG711.effective_mos).toBeLessThan(pureWebRtc.effective_mos - 0.1);
+  });
+
+  it("gives G.722 wideband PSTN lower transcode penalty and higher MOS than G.711 PCMU", () => {
+    const g711 = simulateEdgeMediaEconomics({ pstn_sip_enabled: true, sip_codec: "g711_ulaw" });
+    const g722 = simulateEdgeMediaEconomics({ pstn_sip_enabled: true, sip_codec: "g722_wideband" });
+    expect(g722.sip_transcode_penalty_ms).toBe(30);
+    expect(g722.total_edge_rtt_ms).toBeLessThan(g711.total_edge_rtt_ms);
+    expect(g722.effective_mos).toBeGreaterThan(g711.effective_mos);
+    expect(g722.native_s2s.pstn_sip_cost_per_1k_min_usd).toBe(9.5);
+  });
+
+  it("keeps Native S2S $/1k voice min below Cascaded across both H100 and L40S GPU tiers", () => {
+    for (const tier of ["h100_80gb", "l40s_48gb"] as const) {
+      const res = simulateEdgeMediaEconomics({ concurrent_calls: 1000, gpu_tier: tier });
+      expect(res.native_s2s.gpus_required).toBeLessThan(res.cascaded.gpus_required);
+      expect(res.native_s2s.total_cost_per_1k_min_usd).toBeLessThan(
+        res.cascaded.total_cost_per_1k_min_usd
+      );
+      expect(res.savings_pct).toBeGreaterThan(35);
+    }
+  });
+
+  it("scales GPU cluster size, SFU nodes, and monthly runrate monotonically with concurrent calls", () => {
+    const c200 = simulateEdgeMediaEconomics({ concurrent_calls: 200 });
+    const c1000 = simulateEdgeMediaEconomics({ concurrent_calls: 1000 });
+    const c4000 = simulateEdgeMediaEconomics({ concurrent_calls: 4000 });
+    expect(c200.native_s2s.gpus_required).toBeLessThan(c1000.native_s2s.gpus_required);
+    expect(c1000.native_s2s.gpus_required).toBeLessThan(c4000.native_s2s.gpus_required);
+    expect(c200.native_s2s.monthly_runrate_usd).toBeLessThan(c1000.native_s2s.monthly_runrate_usd);
+    expect(c1000.native_s2s.monthly_runrate_usd).toBeLessThan(c4000.native_s2s.monthly_runrate_usd);
+  });
+
+  it("requires more GPUs and higher unit cost when utilization headroom target is lowered", () => {
+    const highUtil = simulateEdgeMediaEconomics({ utilization_target_pct: 85 });
+    const lowUtil = simulateEdgeMediaEconomics({ utilization_target_pct: 50 });
+    expect(lowUtil.native_s2s.gpus_required).toBeGreaterThan(highUtil.native_s2s.gpus_required);
+    expect(lowUtil.native_s2s.gpu_cost_per_1k_min_usd).toBeGreaterThan(
+      highUtil.native_s2s.gpu_cost_per_1k_min_usd
+    );
+  });
+
+  it("forces 100% TURN share and raises egress cost under TURN-TLS 443", () => {
+    const directZero = simulateEdgeMediaEconomics({
+      ice_transport: "direct_ice_udp",
+      turn_fallback_pct: 0,
+    });
+    const turnTls = simulateEdgeMediaEconomics({
+      ice_transport: "turn_tls_443",
+      turn_fallback_pct: 0,
+    });
+    expect(directZero.effective_turn_share_pct).toBe(0);
+    expect(turnTls.effective_turn_share_pct).toBe(100);
+    expect(turnTls.native_s2s.egress_turn_cost_per_1k_min_usd).toBeGreaterThan(
+      directZero.native_s2s.egress_turn_cost_per_1k_min_usd
+    );
+  });
+
+  it("synthesizes valid LiveKit Edge SFU & SIP Trunk YAML deployment manifest", () => {
+    const audit = evaluateSlaGate({ mode: "native_s2s" });
+    const edge = simulateEdgeMediaEconomics({
+      caller_region: "tyo-edge",
+      sfu_region: "tyo-edge",
+      ice_transport: "turn_tls_443",
+      pstn_sip_enabled: true,
+      sip_codec: "g711_ulaw",
+    });
+    const yaml = buildLiveKitSipTrunkYaml(edge, audit);
+    expect(yaml).toContain("apiVersion: aether.voice/v2");
+    expect(yaml).toContain("region: tyo-edge");
+    expect(yaml).toContain("iceTransportPolicy: force-turn-tls-443");
+    expect(yaml).toContain("inboundCodec: PCMU/8000");
+    expect(yaml).toContain("targetWebRtcCodec: opus/48000/2");
+  });
+
+  it("synthesizes valid Voice Ops & FinOps JSON scorecard with schema v2", () => {
+    const audit = evaluateSlaGate({ mode: "native_s2s" });
+    const edge = simulateEdgeMediaEconomics({ concurrent_calls: 1000, sfu_region: "sg-asia" });
+    const jsonStr = buildVoiceOpsScorecardJson(edge, audit);
+    const parsed = JSON.parse(jsonStr) as {
+      schema: string;
+      edge_routing: { active_sfu_region: string };
+      finops_unit_economics: { concurrent_calls: number; savings_pct: number };
+      global_region_matrix: unknown[];
+    };
+    expect(parsed.schema).toBe("aether.voice.ops.v2");
+    expect(parsed.edge_routing.active_sfu_region).toBe("sg-asia");
+    expect(parsed.finops_unit_economics.concurrent_calls).toBe(1000);
+    expect(parsed.finops_unit_economics.savings_pct).toBeGreaterThan(30);
+    expect(parsed.global_region_matrix).toHaveLength(4);
+  });
+
+  it("clamps extreme out-of-range Edge Economics inputs safely without NaN", () => {
+    const res = simulateEdgeMediaEconomics({
+      concurrent_calls: 999999,
+      utilization_target_pct: 5,
+      turn_fallback_pct: -20,
+      jitter_ms: 500,
+      packet_loss_pct: 90,
+    });
+    expect(res.concurrent_calls).toBe(10000);
+    expect(res.utilization_target_pct).toBe(45);
+    expect(res.effective_turn_share_pct).toBe(0);
+    expect(Number.isFinite(res.native_s2s.total_cost_per_1k_min_usd)).toBe(true);
+    expect(Number.isFinite(res.effective_mos)).toBe(true);
+  });
+
+  it("maintains 100% EN/VI bilingual dictionary parity with zero empty strings and zero emojis", () => {
+    const enKeys = Object.keys(TRANSLATIONS.en).sort();
+    const viKeys = Object.keys(TRANSLATIONS.vi).sort();
+    expect(viKeys).toEqual(enKeys);
+    const emojiPattern = /\p{Extended_Pictographic}/u;
+    for (const key of enKeys as Array<keyof typeof TRANSLATIONS.en>) {
+      expect(TRANSLATIONS.en[key].trim().length).toBeGreaterThan(0);
+      expect(TRANSLATIONS.vi[key].trim().length).toBeGreaterThan(0);
+      expect(emojiPattern.test(TRANSLATIONS.en[key])).toBe(false);
+      expect(emojiPattern.test(TRANSLATIONS.vi[key])).toBe(false);
+    }
   });
 });

@@ -1,8 +1,10 @@
 import React from "react";
 import type { LatencyCategory, LatencyWaterfallResponse, PipelineWaterfallSummary } from "../engines/duplexEngine";
+import type { StudioTranslations } from "../i18n/translations";
 
 interface LatencyWaterfallSvgProps {
   waterfall: LatencyWaterfallResponse;
+  t: StudioTranslations;
 }
 
 const STAGE_COLOR: Record<LatencyCategory, string> = {
@@ -23,45 +25,48 @@ const STAGE_SHORT: Record<LatencyCategory, string> = {
   webrtc: "NETEQ",
 };
 
-export const LatencyWaterfallSvg: React.FC<LatencyWaterfallSvgProps> = ({ waterfall }) => {
+export const LatencyWaterfallSvg: React.FC<LatencyWaterfallSvgProps> = ({ waterfall, t }) => {
   const nativePipe: PipelineWaterfallSummary =
     waterfall.active.mode === "native_s2s" ? waterfall.active : waterfall.comparison;
   const cascadedPipe: PipelineWaterfallSummary =
     waterfall.active.mode === "cascaded" ? waterfall.active : waterfall.comparison;
 
-  const maxMs = Math.max(1200, Math.ceil(cascadedPipe.p95_e2e_ms / 100) * 100);
+  const maxMs = Math.max(1300, Math.ceil((cascadedPipe.p95_e2e_ms * 1.08) / 100) * 100);
   const viewW = 760;
-  const viewH = 228;
-  const padLeft = 148;
-  const padRight = 64;
+  const viewH = 232;
+  const padLeft = 176;
+  const padRight = 94;
   const chartW = viewW - padLeft - padRight;
 
   const xOf = (ms: number) => padLeft + Math.min(1, Math.max(0, ms / maxMs)) * chartW;
-  const ticks = [0, 250, 500, 650, 1000, maxMs].filter((v, idx, arr) => v <= maxMs && arr.indexOf(v) === idx);
+  const ticks = [0, 250, 500, 650, 1000, maxMs].filter(
+    (v, idx, arr) => v <= maxMs && arr.indexOf(v) === idx && (v === 650 || v === 0 || v === maxMs || Math.abs(v - maxMs) >= 120)
+  );
   const slaX = xOf(650);
 
   const renderTrack = (pipe: PipelineWaterfallSummary, y: number, title: string, isActive: boolean) => {
     const barH = 30;
     const p95X = xOf(pipe.p95_e2e_ms);
     const p50X = xOf(pipe.p50_e2e_ms);
+    const labelFitsRight = p95X + 86 <= viewW - 6;
 
     return (
       <g key={pipe.mode}>
         <text
-          x={12}
+          x={10}
           y={y + 13}
           fill={isActive ? "#F4F4F5" : "#A1A1AA"}
-          fontSize="11"
+          fontSize="10.5"
           fontWeight={isActive ? "700" : "500"}
           fontFamily="JetBrains Mono, monospace"
         >
           {title}
         </text>
         <text
-          x={12}
+          x={10}
           y={y + 28}
           fill={pipe.mode === "native_s2s" ? "#10B981" : "#FBBF24"}
-          fontSize="10"
+          fontSize="9.8"
           fontFamily="JetBrains Mono, monospace"
         >
           P50 {pipe.p50_e2e_ms.toFixed(0)}ms | MOS {pipe.mos_score.toFixed(2)}
@@ -101,13 +106,13 @@ export const LatencyWaterfallSvg: React.FC<LatencyWaterfallSvgProps> = ({ waterf
                   {`${st.label}: ${st.duration_ms.toFixed(1)}ms (${st.start_ms.toFixed(0)}-${st.end_ms.toFixed(0)}ms)`}
                 </title>
               </rect>
-              {sw >= 42 && (
+              {sw >= 48 && (
                 <text
                   x={sx + sw / 2}
                   y={y + 19}
                   textAnchor="middle"
                   fill="#09090B"
-                  fontSize="9.5"
+                  fontSize="9"
                   fontWeight="700"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -130,8 +135,9 @@ export const LatencyWaterfallSvg: React.FC<LatencyWaterfallSvgProps> = ({ waterf
         />
         <line x1={p95X} y1={y + 6} x2={p95X} y2={y + barH - 6} stroke="#F4F4F5" strokeWidth={1.8} />
         <text
-          x={Math.min(viewW - 4, p95X + 6)}
-          y={y + 19}
+          x={labelFitsRight ? p95X + 6 : viewW - 8}
+          y={labelFitsRight ? y + 19 : y - 5}
+          textAnchor={labelFitsRight ? "start" : "end"}
           fill={pipe.p95_e2e_ms <= 650 ? "#10B981" : "#F43F5E"}
           fontSize="10"
           fontWeight="600"
@@ -147,11 +153,12 @@ export const LatencyWaterfallSvg: React.FC<LatencyWaterfallSvgProps> = ({ waterf
     <div className="svg-panel">
       <div className="svg-panel-header">
         <div>
-          <div className="panel-eyebrow">MOUTH-TO-EAR TURN LATENCY WATERFALL</div>
-          <div className="panel-title">NATIVE S2S VS CASCADED ASR-LLM-TTS (P50 / P95 / ITU-T G.107)</div>
+          <div className="panel-eyebrow">{t.waterfallEyebrow}</div>
+          <div className="panel-title">{t.waterfallTitle}</div>
         </div>
         <div className="waterfall-delta-pill">
-          DELTA -{waterfall.p50_delta_ms.toFixed(0)}MS ({waterfall.speedup_ratio.toFixed(2)}X FASTER)
+          {t.waterfallDeltaPrefix} -{waterfall.p50_delta_ms.toFixed(0)}MS ({waterfall.speedup_ratio.toFixed(2)}X{" "}
+          {t.waterfallFasterSuffix})
         </div>
       </div>
 
@@ -169,17 +176,17 @@ export const LatencyWaterfallSvg: React.FC<LatencyWaterfallSvgProps> = ({ waterf
             <g key={`tick-${tick}`}>
               <line
                 x1={x}
-                y1={20}
+                y1={22}
                 x2={x}
-                y2={174}
+                y2={176}
                 stroke={isSla ? "#F43F5E" : "#27272A"}
                 strokeWidth={isSla ? 1.4 : 1}
                 strokeDasharray={isSla ? "4 3" : undefined}
               />
               <text
                 x={x}
-                y={192}
-                textAnchor="middle"
+                y={194}
+                textAnchor={tick === maxMs ? "end" : "middle"}
                 fill={isSla ? "#F43F5E" : "#71717A"}
                 fontSize="9.5"
                 fontWeight={isSla ? "700" : "500"}
@@ -194,25 +201,25 @@ export const LatencyWaterfallSvg: React.FC<LatencyWaterfallSvgProps> = ({ waterf
         {/* SLA Header Flag */}
         <text
           x={slaX}
-          y={13}
+          y={14}
           textAnchor="middle"
           fill="#F43F5E"
           fontSize="9"
           fontWeight="700"
           fontFamily="JetBrains Mono, monospace"
         >
-          P95 SLA CEILING
+          {t.waterfallSlaCeiling}
         </text>
 
-        {renderTrack(nativePipe, 38, "NATIVE FULL-DUPLEX S2S", waterfall.active.mode === "native_s2s")}
-        {renderTrack(cascadedPipe, 114, "CASCADED ASR-LLM-TTS", waterfall.active.mode === "cascaded")}
+        {renderTrack(nativePipe, 40, "NATIVE FULL-DUPLEX S2S", waterfall.active.mode === "native_s2s")}
+        {renderTrack(cascadedPipe, 116, "CASCADED ASR-LLM-TTS", waterfall.active.mode === "cascaded")}
 
         {/* Legend Row */}
-        <g transform={`translate(${padLeft}, 212)`}>
+        <g transform={`translate(${padLeft}, 216)`}>
           {(["vad", "s2s_model", "asr", "llm", "tts", "webrtc"] as LatencyCategory[]).map((cat, idx) => (
-            <g key={cat} transform={`translate(${idx * 90}, 0)`}>
+            <g key={cat} transform={`translate(${idx * 86}, 0)`}>
               <rect x={0} y={-8} width={10} height={8} fill={STAGE_COLOR[cat]} rx={1} />
-              <text x={14} y={0} fill="#A1A1AA" fontSize="9.5" fontFamily="JetBrains Mono, monospace">
+              <text x={14} y={0} fill="#A1A1AA" fontSize="9.2" fontFamily="JetBrains Mono, monospace">
                 {STAGE_SHORT[cat]}
               </text>
             </g>

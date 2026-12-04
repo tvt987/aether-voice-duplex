@@ -13,6 +13,10 @@ export type PipelineMode = "native_s2s" | "cascaded";
 export type LatencyCategory = "vad" | "asr" | "llm" | "tts" | "s2s_model" | "webrtc";
 export type PacketStatus = "DELIVERED" | "FEC_RECOVERED" | "PLC_CONCEALED" | "LATE_UNDERRUN";
 export type SlaStatus = "PASS" | "DEGRADED" | "FAIL";
+export type EdgeRegionId = "us-east" | "eu-frankfurt" | "sg-asia" | "tyo-edge";
+export type IceTransportMode = "direct_ice_udp" | "turn_udp" | "turn_tls_443";
+export type SipCodecMode = "g711_ulaw" | "g722_wideband";
+export type GpuTierId = "h100_80gb" | "l40s_48gb";
 
 export interface LatencyStage {
   key: string;
@@ -744,6 +748,604 @@ export function buildLiveKitAgentJsonConfig(audit: SlaAuditResponse): string {
       aec_apm3_erle_floor_db: cfg.aec_erle_floor_db,
       echo_false_trigger_budget_pct: 0.0,
     },
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+// ---------------------------------------------------------------------------
+// 5. Global Edge SFU / TURN Relay, SIP PSTN Bridge & Voice FinOps Twin (v2.0)
+// ---------------------------------------------------------------------------
+
+export interface EdgeEconomicsRequest {
+  caller_region?: EdgeRegionId;
+  sfu_region?: EdgeRegionId;
+  ice_transport?: IceTransportMode;
+  turn_fallback_pct?: number;
+  pstn_sip_enabled?: boolean;
+  sip_codec?: SipCodecMode;
+  concurrent_calls?: number;
+  gpu_tier?: GpuTierId;
+  utilization_target_pct?: number;
+  opus_fec_enabled?: boolean;
+  jitter_ms?: number;
+  packet_loss_pct?: number;
+}
+
+export interface PipelineUnitEconomics {
+  pipeline_mode: PipelineMode;
+  gpus_required: number;
+  sfu_vcpus_required: number;
+  sfu_nodes_32c: number;
+  gpu_cost_per_1k_min_usd: number;
+  sfu_cpu_cost_per_1k_min_usd: number;
+  egress_turn_cost_per_1k_min_usd: number;
+  pstn_sip_cost_per_1k_min_usd: number;
+  orchestration_cost_per_1k_min_usd: number;
+  total_cost_per_1k_min_usd: number;
+  cost_per_voice_min_usd: number;
+  hourly_cluster_spend_usd: number;
+  monthly_runrate_usd: number;
+}
+
+export interface EdgeRegionEvaluation {
+  region_id: EdgeRegionId;
+  region_label: string;
+  is_active_sfu: boolean;
+  is_optimal_rtt: boolean;
+  base_backbone_rtt_ms: number;
+  turn_relay_overhead_ms: number;
+  sip_transcode_penalty_ms: number;
+  total_edge_rtt_ms: number;
+  native_p50_e2e_ms: number;
+  native_p95_e2e_ms: number;
+  cascaded_p50_e2e_ms: number;
+  effective_mos: number;
+  meets_150ms_edge_budget: boolean;
+  native_cost_per_1k_min_usd: number;
+  cascaded_cost_per_1k_min_usd: number;
+}
+
+export interface EdgeEconomicsResponse {
+  caller_region: EdgeRegionId;
+  sfu_region: EdgeRegionId;
+  optimal_sfu_region: EdgeRegionId;
+  ice_transport: IceTransportMode;
+  effective_turn_share_pct: number;
+  pstn_sip_enabled: boolean;
+  sip_codec: SipCodecMode;
+  concurrent_calls: number;
+  gpu_tier: GpuTierId;
+  utilization_target_pct: number;
+  base_backbone_rtt_ms: number;
+  turn_relay_overhead_ms: number;
+  sip_transcode_penalty_ms: number;
+  total_edge_rtt_ms: number;
+  effective_jitter_ms: number;
+  effective_mos: number;
+  meets_150ms_edge_budget: boolean;
+  gb_per_1k_voice_min: number;
+  native_s2s: PipelineUnitEconomics;
+  cascaded: PipelineUnitEconomics;
+  savings_per_1k_min_usd: number;
+  savings_pct: number;
+  region_matrix: EdgeRegionEvaluation[];
+}
+
+export const EDGE_REGIONS: readonly EdgeRegionId[] = [
+  "us-east",
+  "eu-frankfurt",
+  "sg-asia",
+  "tyo-edge",
+];
+
+interface RegionMeta {
+  label: string;
+  gpuIndex: number;
+  egressPerGb: number;
+  turnUdpMs: number;
+  turnTlsMs: number;
+}
+
+const REGION_META: Record<EdgeRegionId, RegionMeta> = {
+  "us-east": {
+    label: "US-East (Ashburn)",
+    gpuIndex: 1.0,
+    egressPerGb: 0.05,
+    turnUdpMs: 28.0,
+    turnTlsMs: 45.0,
+  },
+  "eu-frankfurt": {
+    label: "EU-Frankfurt (DE-CIX)",
+    gpuIndex: 1.08,
+    egressPerGb: 0.06,
+    turnUdpMs: 34.0,
+    turnTlsMs: 51.0,
+  },
+  "sg-asia": {
+    label: "SG-Asia (Singapore)",
+    gpuIndex: 1.14,
+    egressPerGb: 0.085,
+    turnUdpMs: 48.0,
+    turnTlsMs: 65.0,
+  },
+  "tyo-edge": {
+    label: "TYO-Edge (Tokyo)",
+    gpuIndex: 1.12,
+    egressPerGb: 0.08,
+    turnUdpMs: 42.0,
+    turnTlsMs: 59.0,
+  },
+};
+
+const RTT_MATRIX_MS: Record<EdgeRegionId, Record<EdgeRegionId, number>> = {
+  "us-east": { "us-east": 14.0, "eu-frankfurt": 88.0, "sg-asia": 214.0, "tyo-edge": 156.0 },
+  "eu-frankfurt": { "us-east": 88.0, "eu-frankfurt": 16.0, "sg-asia": 162.0, "tyo-edge": 208.0 },
+  "sg-asia": { "us-east": 214.0, "eu-frankfurt": 162.0, "sg-asia": 18.0, "tyo-edge": 72.0 },
+  "tyo-edge": { "us-east": 156.0, "eu-frankfurt": 208.0, "sg-asia": 72.0, "tyo-edge": 15.0 },
+};
+
+interface GpuTierSpec {
+  usdPerHr: number;
+  nativeCallsPerGpu: number;
+  asrCallsPerGpu: number;
+  llmCallsPerGpu: number;
+  ttsCallsPerGpu: number;
+}
+
+const GPU_TIER_SPECS: Record<GpuTierId, GpuTierSpec> = {
+  h100_80gb: {
+    usdPerHr: 3.2,
+    nativeCallsPerGpu: 36.0,
+    asrCallsPerGpu: 120.0,
+    llmCallsPerGpu: 42.0,
+    ttsCallsPerGpu: 85.0,
+  },
+  l40s_48gb: {
+    usdPerHr: 1.45,
+    nativeCallsPerGpu: 18.0,
+    asrCallsPerGpu: 65.0,
+    llmCallsPerGpu: 20.0,
+    ttsCallsPerGpu: 48.0,
+  },
+};
+
+function r5(val: number): number {
+  return Math.round((val + Number.EPSILON) * 100000) / 100000;
+}
+
+function computePipelineUnitEconomics(
+  pipelineMode: PipelineMode,
+  regionId: EdgeRegionId,
+  concurrentCalls: number,
+  gpuTier: GpuTierId,
+  utilizationTargetPct: number,
+  effectiveTurnShare: number,
+  pstnSipEnabled: boolean,
+  sipCodec: SipCodecMode,
+  gbPer1kMin: number
+): PipelineUnitEconomics {
+  const meta = REGION_META[regionId];
+  const tier = GPU_TIER_SPECS[gpuTier];
+  const util = utilizationTargetPct / 100.0;
+
+  let gpusRequired: number;
+  let baseVcpuPerCall: number;
+  let orchPer1kMin: number;
+
+  if (pipelineMode === "native_s2s") {
+    gpusRequired = Math.max(1, Math.ceil(concurrentCalls / (tier.nativeCallsPerGpu * util)));
+    baseVcpuPerCall = 0.025;
+    orchPer1kMin = 0.45;
+  } else {
+    const cascadedGpuPerCall =
+      1.0 / tier.asrCallsPerGpu + 1.0 / tier.llmCallsPerGpu + 1.0 / tier.ttsCallsPerGpu;
+    gpusRequired = Math.max(3, Math.ceil((concurrentCalls * cascadedGpuPerCall) / util));
+    baseVcpuPerCall = 0.038;
+    orchPer1kMin = 1.65;
+  }
+
+  let sipVcpuPerCall = 0.0;
+  let pstnPer1kMin = 0.0;
+  if (pstnSipEnabled) {
+    if (sipCodec === "g711_ulaw") {
+      sipVcpuPerCall = 0.035;
+      pstnPer1kMin = 8.5;
+    } else {
+      sipVcpuPerCall = 0.045;
+      pstnPer1kMin = 9.5;
+    }
+  }
+
+  const sfuVcpusRequired = Math.max(
+    4,
+    Math.ceil((concurrentCalls * (baseVcpuPerCall + sipVcpuPerCall)) / util)
+  );
+  const sfuNodes32c = Math.max(2, Math.ceil(sfuVcpusRequired / 32.0));
+
+  const gpuHourlyUsd = gpusRequired * tier.usdPerHr * meta.gpuIndex;
+  const cpuHourlyUsd = sfuVcpusRequired * 0.042 * meta.gpuIndex;
+  const voiceMinPerHr = concurrentCalls * 60.0;
+
+  const gpuPer1kMin = (gpuHourlyUsd / voiceMinPerHr) * 1000.0;
+  const cpuPer1kMin = (cpuHourlyUsd / voiceMinPerHr) * 1000.0;
+
+  const sfuEgressPer1kMin = gbPer1kMin * meta.egressPerGb;
+  const turnRelayPer1kMin = gbPer1kMin * (meta.egressPerGb * 1.65 + 0.04) * effectiveTurnShare;
+  const egressTurnPer1kMin = sfuEgressPer1kMin + turnRelayPer1kMin;
+
+  const totalPer1kMin =
+    gpuPer1kMin + cpuPer1kMin + egressTurnPer1kMin + pstnPer1kMin + orchPer1kMin;
+  const costPerMin = totalPer1kMin / 1000.0;
+  const hourlyClusterSpend = (totalPer1kMin / 1000.0) * voiceMinPerHr;
+  const monthlyRunrate = hourlyClusterSpend * 730.0 * 0.35;
+
+  return {
+    pipeline_mode: pipelineMode,
+    gpus_required: gpusRequired,
+    sfu_vcpus_required: sfuVcpusRequired,
+    sfu_nodes_32c: sfuNodes32c,
+    gpu_cost_per_1k_min_usd: r2(gpuPer1kMin),
+    sfu_cpu_cost_per_1k_min_usd: r2(cpuPer1kMin),
+    egress_turn_cost_per_1k_min_usd: r2(egressTurnPer1kMin),
+    pstn_sip_cost_per_1k_min_usd: r2(pstnPer1kMin),
+    orchestration_cost_per_1k_min_usd: r2(orchPer1kMin),
+    total_cost_per_1k_min_usd: r2(totalPer1kMin),
+    cost_per_voice_min_usd: r5(costPerMin),
+    hourly_cluster_spend_usd: r2(hourlyClusterSpend),
+    monthly_runrate_usd: r2(monthlyRunrate),
+  };
+}
+
+interface RegionLatencyMetrics {
+  baseRtt: number;
+  turnOverhead: number;
+  sipPenalty: number;
+  totalEdgeRtt: number;
+  effJitter: number;
+  nativeP50: number;
+  nativeP95: number;
+  effMos: number;
+}
+
+function evaluateRegionLatencyAndMos(
+  callerRegion: EdgeRegionId,
+  sfuRegion: EdgeRegionId,
+  iceTransport: IceTransportMode,
+  pstnSipEnabled: boolean,
+  sipCodec: SipCodecMode,
+  opusFecEnabled: boolean,
+  jitterMs: number,
+  packetLossPct: number
+): RegionLatencyMetrics {
+  const meta = REGION_META[sfuRegion];
+  const baseRtt = RTT_MATRIX_MS[callerRegion][sfuRegion];
+
+  let turnOverhead = 0.0;
+  let turnJitterAdd = 0.0;
+  if (iceTransport === "turn_udp") {
+    turnOverhead = meta.turnUdpMs;
+    turnJitterAdd = 4.0;
+  } else if (iceTransport === "turn_tls_443") {
+    turnOverhead = meta.turnTlsMs;
+    turnJitterAdd = 10.0;
+  }
+
+  let sipPenalty = 0.0;
+  let sipIePenalty = 0.0;
+  if (pstnSipEnabled) {
+    if (sipCodec === "g711_ulaw") {
+      sipPenalty = 40.0;
+      sipIePenalty = 6.5;
+    } else {
+      sipPenalty = 30.0;
+      sipIePenalty = 2.2;
+    }
+  }
+
+  const totalEdgeRtt = r2(baseRtt + turnOverhead + sipPenalty);
+  const effJitter = r2(Math.min(120.0, jitterMs + turnJitterAdd));
+
+  const wf = simulateLatencyWaterfall({
+    mode: "native_s2s",
+    jitter_ms: effJitter,
+    network_rtt_ms: Math.min(400.0, totalEdgeRtt),
+    packet_loss_pct: packetLossPct,
+    opus_fec_enabled: opusFecEnabled,
+    model_load_factor: 1.0,
+  });
+
+  const nativeP50 = r2(wf.active.p50_e2e_ms + sipPenalty * 0.5);
+  const nativeP95 = r2(wf.active.p95_e2e_ms + sipPenalty * 0.65);
+
+  const rAdj = clamp(wf.active.r_factor - sipIePenalty, 0.0, 100.0);
+  let effMos: number;
+  if (rAdj <= 0.0) {
+    effMos = 1.0;
+  } else if (rAdj >= 100.0) {
+    effMos = 4.5;
+  } else {
+    effMos = r2(
+      clamp(1.0 + 0.035 * rAdj + rAdj * (rAdj - 60.0) * (100.0 - rAdj) * 7.0e-6, 1.0, 4.5)
+    );
+  }
+
+  return {
+    baseRtt: r2(baseRtt),
+    turnOverhead: r2(turnOverhead),
+    sipPenalty: r2(sipPenalty),
+    totalEdgeRtt,
+    effJitter,
+    nativeP50,
+    nativeP95,
+    effMos,
+  };
+}
+
+export function simulateEdgeMediaEconomics(
+  input: EdgeEconomicsRequest = {}
+): EdgeEconomicsResponse {
+  const callerRegion: EdgeRegionId = input.caller_region ?? "us-east";
+  const sfuRegion: EdgeRegionId = input.sfu_region ?? "us-east";
+  const iceTransport: IceTransportMode = input.ice_transport ?? "direct_ice_udp";
+  const turnFallbackPct = clamp(input.turn_fallback_pct ?? 15.0, 0.0, 100.0);
+  const pstnSipEnabled = input.pstn_sip_enabled ?? false;
+  const sipCodec: SipCodecMode = input.sip_codec ?? "g711_ulaw";
+  const concurrentCalls = Math.round(clamp(input.concurrent_calls ?? 1000, 50, 10000));
+  const gpuTier: GpuTierId = input.gpu_tier ?? "h100_80gb";
+  const utilizationTargetPct = clamp(input.utilization_target_pct ?? 72.0, 45.0, 90.0);
+  const opusFecEnabled = input.opus_fec_enabled ?? true;
+  const jitterMs = clamp(input.jitter_ms ?? 20.0, 5.0, 120.0);
+  const packetLossPct = clamp(input.packet_loss_pct ?? 1.0, 0.0, 15.0);
+
+  const effectiveTurnShare =
+    iceTransport !== "direct_ice_udp" ? 1.0 : turnFallbackPct / 100.0;
+  const perDirKbps = opusFecEnabled ? 36.0 : 28.0;
+  const totalKbps = perDirKbps * 2.0 * 1.18;
+  const gbPer1kMin = r3(((totalKbps * 1000.0) / 8.0) * (1000.0 * 60.0) / 1.0e9);
+
+  let optimalSfuRegion: EdgeRegionId = EDGE_REGIONS[0];
+  let bestRtt = RTT_MATRIX_MS[callerRegion][optimalSfuRegion];
+  for (const rid of EDGE_REGIONS) {
+    if (RTT_MATRIX_MS[callerRegion][rid] < bestRtt) {
+      bestRtt = RTT_MATRIX_MS[callerRegion][rid];
+      optimalSfuRegion = rid;
+    }
+  }
+
+  const regionMatrix: EdgeRegionEvaluation[] = [];
+  let activeMetrics: RegionLatencyMetrics | null = null;
+
+  for (const rid of EDGE_REGIONS) {
+    const metrics = evaluateRegionLatencyAndMos(
+      callerRegion,
+      rid,
+      iceTransport,
+      pstnSipEnabled,
+      sipCodec,
+      opusFecEnabled,
+      jitterMs,
+      packetLossPct
+    );
+    const wfCasc = simulateLatencyWaterfall({
+      mode: "cascaded",
+      jitter_ms: metrics.effJitter,
+      network_rtt_ms: Math.min(400.0, metrics.totalEdgeRtt),
+      packet_loss_pct: packetLossPct,
+      opus_fec_enabled: opusFecEnabled,
+      model_load_factor: 1.0,
+    });
+    const cascP50 = r2(wfCasc.active.p50_e2e_ms + metrics.sipPenalty * 0.5);
+
+    const natEcon = computePipelineUnitEconomics(
+      "native_s2s",
+      rid,
+      concurrentCalls,
+      gpuTier,
+      utilizationTargetPct,
+      effectiveTurnShare,
+      pstnSipEnabled,
+      sipCodec,
+      gbPer1kMin
+    );
+    const cascEcon = computePipelineUnitEconomics(
+      "cascaded",
+      rid,
+      concurrentCalls,
+      gpuTier,
+      utilizationTargetPct,
+      effectiveTurnShare,
+      pstnSipEnabled,
+      sipCodec,
+      gbPer1kMin
+    );
+
+    regionMatrix.push({
+      region_id: rid,
+      region_label: REGION_META[rid].label,
+      is_active_sfu: rid === sfuRegion,
+      is_optimal_rtt: rid === optimalSfuRegion,
+      base_backbone_rtt_ms: metrics.baseRtt,
+      turn_relay_overhead_ms: metrics.turnOverhead,
+      sip_transcode_penalty_ms: metrics.sipPenalty,
+      total_edge_rtt_ms: metrics.totalEdgeRtt,
+      native_p50_e2e_ms: metrics.nativeP50,
+      native_p95_e2e_ms: metrics.nativeP95,
+      cascaded_p50_e2e_ms: cascP50,
+      effective_mos: metrics.effMos,
+      meets_150ms_edge_budget: metrics.totalEdgeRtt <= 150.0,
+      native_cost_per_1k_min_usd: natEcon.total_cost_per_1k_min_usd,
+      cascaded_cost_per_1k_min_usd: cascEcon.total_cost_per_1k_min_usd,
+    });
+
+    if (rid === sfuRegion) {
+      activeMetrics = metrics;
+    }
+  }
+
+  const chosen = activeMetrics ?? regionMatrix[0];
+  const baseRtt = "baseRtt" in chosen ? chosen.baseRtt : chosen.base_backbone_rtt_ms;
+  const turnOv = "turnOverhead" in chosen ? chosen.turnOverhead : chosen.turn_relay_overhead_ms;
+  const sipPen = "sipPenalty" in chosen ? chosen.sipPenalty : chosen.sip_transcode_penalty_ms;
+  const totRtt = "totalEdgeRtt" in chosen ? chosen.totalEdgeRtt : chosen.total_edge_rtt_ms;
+  const effJitter = "effJitter" in chosen ? chosen.effJitter : jitterMs;
+  const effMos = "effMos" in chosen ? chosen.effMos : chosen.effective_mos;
+
+  const nativeS2sEcon = computePipelineUnitEconomics(
+    "native_s2s",
+    sfuRegion,
+    concurrentCalls,
+    gpuTier,
+    utilizationTargetPct,
+    effectiveTurnShare,
+    pstnSipEnabled,
+    sipCodec,
+    gbPer1kMin
+  );
+  const cascadedEcon = computePipelineUnitEconomics(
+    "cascaded",
+    sfuRegion,
+    concurrentCalls,
+    gpuTier,
+    utilizationTargetPct,
+    effectiveTurnShare,
+    pstnSipEnabled,
+    sipCodec,
+    gbPer1kMin
+  );
+
+  const savingsUsd = r2(
+    cascadedEcon.total_cost_per_1k_min_usd - nativeS2sEcon.total_cost_per_1k_min_usd
+  );
+  const savingsPct = r2(
+    (savingsUsd / Math.max(0.01, cascadedEcon.total_cost_per_1k_min_usd)) * 100.0
+  );
+
+  return {
+    caller_region: callerRegion,
+    sfu_region: sfuRegion,
+    optimal_sfu_region: optimalSfuRegion,
+    ice_transport: iceTransport,
+    effective_turn_share_pct: r2(effectiveTurnShare * 100.0),
+    pstn_sip_enabled: pstnSipEnabled,
+    sip_codec: sipCodec,
+    concurrent_calls: concurrentCalls,
+    gpu_tier: gpuTier,
+    utilization_target_pct: r2(utilizationTargetPct),
+    base_backbone_rtt_ms: baseRtt,
+    turn_relay_overhead_ms: turnOv,
+    sip_transcode_penalty_ms: sipPen,
+    total_edge_rtt_ms: totRtt,
+    effective_jitter_ms: effJitter,
+    effective_mos: effMos,
+    meets_150ms_edge_budget: totRtt <= 150.0,
+    gb_per_1k_voice_min: gbPer1kMin,
+    native_s2s: nativeS2sEcon,
+    cascaded: cascadedEcon,
+    savings_per_1k_min_usd: savingsUsd,
+    savings_pct: savingsPct,
+    region_matrix: regionMatrix,
+  };
+}
+
+export function buildLiveKitSipTrunkYaml(
+  edge: EdgeEconomicsResponse,
+  audit: SlaAuditResponse
+): string {
+  const cfg = audit.recommended_config;
+  const sipCodecLine = edge.sip_codec === "g711_ulaw" ? "PCMU/8000" : "G722/16000";
+  const turnPolicy =
+    edge.ice_transport === "direct_ice_udp"
+      ? "prefer-udp-direct"
+      : edge.ice_transport === "turn_udp"
+        ? "relay-udp-3478"
+        : "force-turn-tls-443";
+
+  return [
+    "# Aether Voice Duplex v2.0 — LiveKit Edge SFU + SIP Trunk Deployment",
+    "apiVersion: aether.voice/v2",
+    "kind: EdgeVoiceMediaTopology",
+    "metadata:",
+    `  name: aether-sfu-${edge.sfu_region}`,
+    `  callerOrigin: ${edge.caller_region}`,
+    `  optimalSfuPop: ${edge.optimal_sfu_region}`,
+    "sfu:",
+    `  region: ${edge.sfu_region}`,
+    `  replicas: ${edge.native_s2s.sfu_nodes_32c}`,
+    `  vcpuAllocation: ${edge.native_s2s.sfu_vcpus_required}`,
+    "  rtc:",
+    "    portRangeStart: 50000",
+    "    portRangeEnd: 60000",
+    `    iceTransportPolicy: ${turnPolicy}`,
+    "    turn:",
+    "      enabled: true",
+    `      tlsPort: 443`,
+    `      udpPort: 3478`,
+    `      domain: turn.${edge.sfu_region}.aether-voice.internal`,
+    `      fleetFallbackPct: ${edge.effective_turn_share_pct}`,
+    "sipTrunk:",
+    `  enabled: ${edge.pstn_sip_enabled}`,
+    `  inboundCodec: ${sipCodecLine}`,
+    "  targetWebRtcCodec: opus/48000/2",
+    `  transcodePenaltyBudgetMs: ${edge.sip_transcode_penalty_ms}`,
+    `  opusUseInbandFec: ${cfg.opus_useinbandfec === 1}`,
+    `  opusMaxAverageBitrateBps: ${cfg.opus_bitrate_bps}`,
+    "s2sInferenceCluster:",
+    `  gpuTier: ${edge.gpu_tier}`,
+    `  concurrentCallTarget: ${edge.concurrent_calls}`,
+    `  utilizationTargetPct: ${edge.utilization_target_pct}`,
+    `  nativeS2sGpus: ${edge.native_s2s.gpus_required}`,
+    `  cascadedBaselineGpus: ${edge.cascaded.gpus_required}`,
+    `  unitCostPer1kVoiceMinUsd: ${edge.native_s2s.total_cost_per_1k_min_usd}`,
+  ].join("\n");
+}
+
+export function buildVoiceOpsScorecardJson(
+  edge: EdgeEconomicsResponse,
+  audit: SlaAuditResponse
+): string {
+  const payload = {
+    schema: "aether.voice.ops.v2",
+    sla_gate: {
+      overall_status: audit.overall_status,
+      passed_gates: audit.passed_gates,
+      total_gates: audit.total_gates,
+      score_pct: audit.score_pct,
+    },
+    edge_routing: {
+      caller_region: edge.caller_region,
+      active_sfu_region: edge.sfu_region,
+      optimal_sfu_region: edge.optimal_sfu_region,
+      ice_transport: edge.ice_transport,
+      effective_turn_share_pct: edge.effective_turn_share_pct,
+      pstn_sip_enabled: edge.pstn_sip_enabled,
+      sip_codec: edge.sip_codec,
+      total_edge_rtt_ms: edge.total_edge_rtt_ms,
+      meets_150ms_edge_budget: edge.meets_150ms_edge_budget,
+      effective_mos: edge.effective_mos,
+    },
+    finops_unit_economics: {
+      concurrent_calls: edge.concurrent_calls,
+      gpu_tier: edge.gpu_tier,
+      utilization_target_pct: edge.utilization_target_pct,
+      gb_per_1k_voice_min: edge.gb_per_1k_voice_min,
+      native_s2s_usd_per_1k_min: edge.native_s2s.total_cost_per_1k_min_usd,
+      cascaded_usd_per_1k_min: edge.cascaded.total_cost_per_1k_min_usd,
+      savings_usd_per_1k_min: edge.savings_per_1k_min_usd,
+      savings_pct: edge.savings_pct,
+      native_s2s_cluster: {
+        gpus: edge.native_s2s.gpus_required,
+        sfu_vcpus: edge.native_s2s.sfu_vcpus_required,
+        sfu_nodes_32c: edge.native_s2s.sfu_nodes_32c,
+        monthly_runrate_usd: edge.native_s2s.monthly_runrate_usd,
+      },
+      cascaded_cluster: {
+        gpus: edge.cascaded.gpus_required,
+        sfu_vcpus: edge.cascaded.sfu_vcpus_required,
+        sfu_nodes_32c: edge.cascaded.sfu_nodes_32c,
+        monthly_runrate_usd: edge.cascaded.monthly_runrate_usd,
+      },
+    },
+    global_region_matrix: edge.region_matrix,
   };
   return JSON.stringify(payload, null, 2);
 }
