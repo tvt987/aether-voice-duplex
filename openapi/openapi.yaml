@@ -1,0 +1,370 @@
+openapi: 3.1.0
+info:
+  title: Aether Voice Duplex DSP & WebRTC Telemetry API
+  version: 1.0.0
+  description: >
+    Production full-duplex Speech-to-Speech (S2S) pipeline simulator, ITU-T G.107 E-Model MOS scorer,
+    50ms Silero-style neural VAD barge-in & AEC ERLE guard, and WebRTC NetEQ adaptive jitter-buffer
+    with Opus In-Band FEC / Deep PLC telemetry.
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/aether-voice-duplex
+servers:
+  - url: http://localhost:8080
+    description: Local FastAPI DSP engine
+paths:
+  /health:
+    get:
+      summary: Service liveness and engine metadata
+      operationId: getHealth
+      tags: [System]
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, engine, version]
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: aether-voice-duplex }
+                  engine: { type: string, example: itu-g107-neteq-silero-v1 }
+                  version: { type: string, example: 1.0.0 }
+  /api/v1/duplex/latency-waterfall:
+    post:
+      summary: Compute End-to-End Mouth-to-Ear Latency Waterfall and ITU-T G.107 MOS
+      operationId: computeLatencyWaterfall
+      tags: [Duplex S2S Pipeline]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LatencyWaterfallRequest"
+      responses:
+        "200":
+          description: Active and comparison latency waterfalls with P50/P95/P99 and E-Model MOS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LatencyWaterfallResponse"
+        "422":
+          description: Parameter validation error
+  /api/v1/duplex/barge-in:
+    post:
+      summary: Simulate 50ms Silero-Style VAD Barge-In, 80ms Exponential Fade-Out, and AEC ERLE Guard
+      operationId: simulateBargeIn
+      tags: [VAD & AEC Guard]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BargeInRequest"
+      responses:
+        "200":
+          description: Barge-in cut timings, talk-over collision duration, AEC margin, and 17-point fade curve
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BargeInResponse"
+        "422":
+          description: Parameter validation error
+  /api/v1/webrtc/jitter-sim:
+    post:
+      summary: Simulate WebRTC NetEQ Adaptive Jitter Buffer & Opus In-Band FEC/PLC Recovery
+      operationId: simulateWebRtcJitter
+      tags: [WebRTC NetEQ & Opus FEC]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JitterSimRequest"
+      responses:
+        "200":
+          description: Target buffer depth, FEC recovery vs PLC concealment, MOS delta, and 40-frame trace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JitterSimResponse"
+        "422":
+          description: Parameter validation error
+  /api/v1/duplex/sla-audit:
+    post:
+      summary: Evaluate Production Voice Session against SLA Quality Gates & Synthesize WebRTC SDP Config
+      operationId: auditVoiceSla
+      tags: [Telemetry SLA Gate]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SlaAuditRequest"
+      responses:
+        "200":
+          description: Full SLA pass/fail matrix, composite score, and recommended SDP/LiveKit configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlaAuditResponse"
+        "422":
+          description: Parameter validation error
+components:
+  schemas:
+    PipelineMode:
+      type: string
+      enum: [native_s2s, cascaded]
+    LatencyStage:
+      type: object
+      required: [key, label, category, duration_ms, start_ms, end_ms, cv]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        category:
+          type: string
+          enum: [vad, asr, llm, tts, s2s_model, webrtc]
+        duration_ms: { type: number }
+        start_ms: { type: number }
+        end_ms: { type: number }
+        cv: { type: number }
+    LatencyWaterfallRequest:
+      type: object
+      properties:
+        mode: { $ref: "#/components/schemas/PipelineMode", default: native_s2s }
+        jitter_ms: { type: number, minimum: 5.0, maximum: 120.0, default: 20.0 }
+        network_rtt_ms: { type: number, minimum: 5.0, maximum: 400.0, default: 30.0 }
+        packet_loss_pct: { type: number, minimum: 0.0, maximum: 15.0, default: 0.5 }
+        opus_fec_enabled: { type: boolean, default: true }
+        model_load_factor: { type: number, minimum: 0.7, maximum: 2.0, default: 1.0 }
+    PipelineWaterfallSummary:
+      type: object
+      required:
+        - mode
+        - stages
+        - p50_e2e_ms
+        - p95_e2e_ms
+        - p99_e2e_ms
+        - effective_one_way_ms
+        - r_factor
+        - mos_score
+        - delay_impairment_id
+        - equipment_impairment_ie
+        - jitter_impairment_ij
+      properties:
+        mode: { $ref: "#/components/schemas/PipelineMode" }
+        stages:
+          type: array
+          items: { $ref: "#/components/schemas/LatencyStage" }
+        p50_e2e_ms: { type: number }
+        p95_e2e_ms: { type: number }
+        p99_e2e_ms: { type: number }
+        effective_one_way_ms: { type: number }
+        r_factor: { type: number }
+        mos_score: { type: number }
+        delay_impairment_id: { type: number }
+        equipment_impairment_ie: { type: number }
+        jitter_impairment_ij: { type: number }
+    LatencyWaterfallResponse:
+      type: object
+      required: [active, comparison, p50_delta_ms, p95_delta_ms, speedup_ratio, mos_delta]
+      properties:
+        active: { $ref: "#/components/schemas/PipelineWaterfallSummary" }
+        comparison: { $ref: "#/components/schemas/PipelineWaterfallSummary" }
+        p50_delta_ms: { type: number }
+        p95_delta_ms: { type: number }
+        speedup_ratio: { type: number }
+        mos_delta: { type: number }
+    BargeInRequest:
+      type: object
+      properties:
+        pipeline_mode: { $ref: "#/components/schemas/PipelineMode", default: native_s2s }
+        vad_window_ms: { type: number, minimum: 10.0, maximum: 250.0, default: 50.0 }
+        fade_out_ramp_ms: { type: number, minimum: 10.0, maximum: 200.0, default: 80.0 }
+        speech_energy_dbfs: { type: number, minimum: -50.0, maximum: 0.0, default: -18.0 }
+        ai_playback_dbfs: { type: number, minimum: -40.0, maximum: 0.0, default: -14.0 }
+        aec_erle_db: { type: number, minimum: 0.0, maximum: 45.0, default: 26.0 }
+        vad_threshold_dbfs: { type: number, minimum: -45.0, maximum: -15.0, default: -34.0 }
+    FadeEnvelopePoint:
+      type: object
+      required: [t_ms, gain_linear, gain_db]
+      properties:
+        t_ms: { type: number }
+        gain_linear: { type: number }
+        gain_db: { type: number }
+    BargeInResponse:
+      type: object
+      required:
+        - pipeline_mode
+        - barge_in_detected
+        - vad_detection_ms
+        - buffer_flush_ms
+        - fade_out_ramp_ms
+        - effective_cut_ms
+        - talk_over_collision_ms
+        - raw_echo_dbfs
+        - residual_echo_dbfs
+        - echo_margin_db
+        - required_erle_db
+        - snr_db
+        - echo_false_trigger_pct
+        - aec_guard_healthy
+        - fade_curve
+      properties:
+        pipeline_mode: { $ref: "#/components/schemas/PipelineMode" }
+        barge_in_detected: { type: boolean }
+        vad_detection_ms: { type: number }
+        buffer_flush_ms: { type: number }
+        fade_out_ramp_ms: { type: number }
+        effective_cut_ms: { type: number }
+        talk_over_collision_ms: { type: number }
+        raw_echo_dbfs: { type: number }
+        residual_echo_dbfs: { type: number }
+        echo_margin_db: { type: number }
+        required_erle_db: { type: number }
+        snr_db: { type: number }
+        echo_false_trigger_pct: { type: number }
+        aec_guard_healthy: { type: boolean }
+        fade_curve:
+          type: array
+          items: { $ref: "#/components/schemas/FadeEnvelopePoint" }
+    JitterSimRequest:
+      type: object
+      properties:
+        jitter_ms: { type: number, minimum: 5.0, maximum: 120.0, default: 20.0 }
+        packet_loss_pct: { type: number, minimum: 0.0, maximum: 15.0, default: 2.0 }
+        burst_ratio: { type: number, minimum: 1.0, maximum: 4.0, default: 1.3 }
+        opus_fec_enabled: { type: boolean, default: true }
+        frame_duration_ms: { type: integer, minimum: 10, maximum: 60, default: 20 }
+        network_rtt_ms: { type: number, minimum: 5.0, maximum: 400.0, default: 38.0 }
+    PacketTelemetryFrame:
+      type: object
+      required: [seq, timestamp_ms, arrival_jitter_ms, buffer_depth_ms, status]
+      properties:
+        seq: { type: integer }
+        timestamp_ms: { type: integer }
+        arrival_jitter_ms: { type: number }
+        buffer_depth_ms: { type: number }
+        status:
+          type: string
+          enum: [DELIVERED, FEC_RECOVERED, PLC_CONCEALED, LATE_UNDERRUN]
+    JitterSimResponse:
+      type: object
+      required:
+        - jitter_ms
+        - packet_loss_pct
+        - burst_ratio
+        - opus_fec_enabled
+        - target_buffer_ms
+        - buffer_frames
+        - late_discard_pct
+        - fec_recovery_efficiency_pct
+        - fec_recovered_pct
+        - plc_concealed_pct
+        - effective_delivered_pct
+        - fec_bandwidth_overhead_kbps
+        - r_factor
+        - mos_score
+        - mos_without_fec
+        - mos_gain_from_fec
+        - timeline
+      properties:
+        jitter_ms: { type: number }
+        packet_loss_pct: { type: number }
+        burst_ratio: { type: number }
+        opus_fec_enabled: { type: boolean }
+        target_buffer_ms: { type: number }
+        buffer_frames: { type: integer }
+        late_discard_pct: { type: number }
+        fec_recovery_efficiency_pct: { type: number }
+        fec_recovered_pct: { type: number }
+        plc_concealed_pct: { type: number }
+        effective_delivered_pct: { type: number }
+        fec_bandwidth_overhead_kbps: { type: number }
+        r_factor: { type: number }
+        mos_score: { type: number }
+        mos_without_fec: { type: number }
+        mos_gain_from_fec: { type: number }
+        timeline:
+          type: array
+          items: { $ref: "#/components/schemas/PacketTelemetryFrame" }
+    SlaAuditRequest:
+      type: object
+      properties:
+        mode: { $ref: "#/components/schemas/PipelineMode", default: native_s2s }
+        jitter_ms: { type: number, minimum: 5.0, maximum: 120.0, default: 20.0 }
+        network_rtt_ms: { type: number, minimum: 5.0, maximum: 400.0, default: 30.0 }
+        packet_loss_pct: { type: number, minimum: 0.0, maximum: 15.0, default: 1.0 }
+        burst_ratio: { type: number, minimum: 1.0, maximum: 4.0, default: 1.3 }
+        opus_fec_enabled: { type: boolean, default: true }
+        model_load_factor: { type: number, minimum: 0.7, maximum: 2.0, default: 1.0 }
+        vad_window_ms: { type: number, minimum: 10.0, maximum: 250.0, default: 50.0 }
+        fade_out_ramp_ms: { type: number, minimum: 10.0, maximum: 200.0, default: 80.0 }
+        speech_energy_dbfs: { type: number, minimum: -50.0, maximum: 0.0, default: -18.0 }
+        ai_playback_dbfs: { type: number, minimum: -40.0, maximum: 0.0, default: -14.0 }
+        aec_erle_db: { type: number, minimum: 0.0, maximum: 45.0, default: 26.0 }
+        vad_threshold_dbfs: { type: number, minimum: -45.0, maximum: -15.0, default: -34.0 }
+    SlaGateCheck:
+      type: object
+      required: [id, label, actual, threshold, comparator, unit, passed, margin, remediation]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        actual: { type: number }
+        threshold: { type: number }
+        comparator: { type: string, enum: ["<=", ">=", "=="] }
+        unit: { type: string }
+        passed: { type: boolean }
+        margin: { type: number }
+        remediation: { type: string }
+    WebRtcRecommendedConfig:
+      type: object
+      required:
+        - pipeline_mode
+        - opus_bitrate_bps
+        - opus_useinbandfec
+        - opus_dtx
+        - opus_ptime_ms
+        - neteq_min_delay_ms
+        - neteq_max_packets
+        - silero_vad_window_ms
+        - barge_in_fade_out_ms
+        - aec_erle_floor_db
+        - sdp_fmtp_line
+      properties:
+        pipeline_mode: { $ref: "#/components/schemas/PipelineMode" }
+        opus_bitrate_bps: { type: integer }
+        opus_useinbandfec: { type: integer }
+        opus_dtx: { type: integer }
+        opus_ptime_ms: { type: integer }
+        neteq_min_delay_ms: { type: integer }
+        neteq_max_packets: { type: integer }
+        silero_vad_window_ms: { type: integer }
+        barge_in_fade_out_ms: { type: integer }
+        aec_erle_floor_db: { type: number }
+        sdp_fmtp_line: { type: string }
+    SlaAuditResponse:
+      type: object
+      required:
+        - overall_status
+        - passed_gates
+        - total_gates
+        - score_pct
+        - checks
+        - waterfall
+        - barge_in
+        - jitter
+        - recommended_config
+      properties:
+        overall_status: { type: string, enum: [PASS, DEGRADED, FAIL] }
+        passed_gates: { type: integer }
+        total_gates: { type: integer }
+        score_pct: { type: number }
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/SlaGateCheck" }
+        waterfall: { $ref: "#/components/schemas/PipelineWaterfallSummary" }
+        barge_in: { $ref: "#/components/schemas/BargeInResponse" }
+        jitter: { $ref: "#/components/schemas/JitterSimResponse" }
+        recommended_config: { $ref: "#/components/schemas/WebRtcRecommendedConfig" }

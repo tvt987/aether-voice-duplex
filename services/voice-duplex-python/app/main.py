@@ -1,0 +1,84 @@
+"""FastAPI application for Aether Voice Duplex S2S & WebRTC DSP Lab."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.duplex_dsp import (
+    BargeInRequest,
+    BargeInResponse,
+    JitterSimRequest,
+    JitterSimResponse,
+    LatencyWaterfallRequest,
+    LatencyWaterfallResponse,
+    SlaAuditRequest,
+    SlaAuditResponse,
+    evaluate_sla_gate,
+    simulate_barge_in,
+    simulate_latency_waterfall,
+    simulate_webrtc_jitter,
+)
+
+app = FastAPI(
+    title="Aether Voice Duplex DSP & WebRTC Telemetry API",
+    version="1.0.0",
+    description=(
+        "Full-Duplex Speech-to-Speech (S2S) AI Pipeline, WebRTC NetEQ Adaptive Jitter-Buffer, "
+        "Opus In-Band FEC/PLC, ITU-T G.107 E-Model MOS, and 50ms Silero VAD Barge-In Engine."
+    ),
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health", tags=["System"])
+def health() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "service": "aether-voice-duplex",
+        "engine": "itu-g107-neteq-silero-v1",
+        "version": "1.0.0",
+    }
+
+
+@app.post(
+    "/api/v1/duplex/latency-waterfall",
+    response_model=LatencyWaterfallResponse,
+    tags=["Duplex S2S Pipeline"],
+)
+def latency_waterfall(req: LatencyWaterfallRequest) -> LatencyWaterfallResponse:
+    return simulate_latency_waterfall(req)
+
+
+@app.post(
+    "/api/v1/duplex/barge-in",
+    response_model=BargeInResponse,
+    tags=["VAD & AEC Guard"],
+)
+def barge_in(req: BargeInRequest) -> BargeInResponse:
+    return simulate_barge_in(req)
+
+
+@app.post(
+    "/api/v1/webrtc/jitter-sim",
+    response_model=JitterSimResponse,
+    tags=["WebRTC NetEQ & Opus FEC"],
+)
+def jitter_sim(req: JitterSimRequest) -> JitterSimResponse:
+    return simulate_webrtc_jitter(req)
+
+
+@app.post(
+    "/api/v1/duplex/sla-audit",
+    response_model=SlaAuditResponse,
+    tags=["Telemetry SLA Gate"],
+)
+def sla_audit(req: SlaAuditRequest) -> SlaAuditResponse:
+    return evaluate_sla_gate(req)
