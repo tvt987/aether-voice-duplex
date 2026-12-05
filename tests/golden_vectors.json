@@ -1,0 +1,4180 @@
+{
+  "version": 1,
+  "tolerance": 1e-06,
+  "generator": "services/voice-duplex-python/app/golden_parity.py::build_golden_vectors",
+  "vad": [
+    {
+      "name": "single_utterance",
+      "input": {
+        "framesDbfs": [
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -20,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60
+        ],
+        "options": {}
+      },
+      "expected": {
+        "segments": [
+          {
+            "startMs": 100,
+            "endMs": 500
+          }
+        ],
+        "speechOnsetMs": 100,
+        "turnEndMs": 800,
+        "decisionLatencyMs": 300
+      }
+    },
+    {
+      "name": "click_rejected_by_attack",
+      "input": {
+        "framesDbfs": [
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -20,
+          -20,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60
+        ],
+        "options": {}
+      },
+      "expected": {
+        "segments": [],
+        "speechOnsetMs": null,
+        "turnEndMs": null,
+        "decisionLatencyMs": 0
+      }
+    },
+    {
+      "name": "pause_bridged_by_hangover",
+      "input": {
+        "framesDbfs": [
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -50,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60
+        ],
+        "options": {}
+      },
+      "expected": {
+        "segments": [
+          {
+            "startMs": 50,
+            "endMs": 600
+          }
+        ],
+        "speechOnsetMs": 50,
+        "turnEndMs": 900,
+        "decisionLatencyMs": 300
+      }
+    },
+    {
+      "name": "two_turns_long_gap",
+      "input": {
+        "framesDbfs": [
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -22,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -55,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60
+        ],
+        "options": {}
+      },
+      "expected": {
+        "segments": [
+          {
+            "startMs": 50,
+            "endMs": 250
+          },
+          {
+            "startMs": 700,
+            "endMs": 850
+          }
+        ],
+        "speechOnsetMs": 50,
+        "turnEndMs": 1150,
+        "decisionLatencyMs": 300
+      }
+    },
+    {
+      "name": "hysteresis_band_sustains",
+      "input": {
+        "framesDbfs": [
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -30,
+          -30,
+          -30,
+          -30,
+          -30,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -38,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60
+        ],
+        "options": {}
+      },
+      "expected": {
+        "segments": [
+          {
+            "startMs": 50,
+            "endMs": 400
+          }
+        ],
+        "speechOnsetMs": 50,
+        "turnEndMs": 700,
+        "decisionLatencyMs": 300
+      }
+    },
+    {
+      "name": "speech_until_eof",
+      "input": {
+        "framesDbfs": [
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18,
+          -18
+        ],
+        "options": {}
+      },
+      "expected": {
+        "segments": [
+          {
+            "startMs": 80,
+            "endMs": 380
+          }
+        ],
+        "speechOnsetMs": 80,
+        "turnEndMs": null,
+        "decisionLatencyMs": 0
+      }
+    },
+    {
+      "name": "all_silence",
+      "input": {
+        "framesDbfs": [
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70,
+          -70
+        ],
+        "options": {}
+      },
+      "expected": {
+        "segments": [],
+        "speechOnsetMs": null,
+        "turnEndMs": null,
+        "decisionLatencyMs": 0
+      }
+    },
+    {
+      "name": "fast_profile_20ms",
+      "input": {
+        "framesDbfs": [
+          -60,
+          -60,
+          -60,
+          -60,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -25,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60,
+          -60
+        ],
+        "options": {
+          "frameMs": 20,
+          "attackFrames": 2,
+          "hangoverFrames": 10
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "startMs": 80,
+            "endMs": 280
+          }
+        ],
+        "speechOnsetMs": 80,
+        "turnEndMs": 480,
+        "decisionLatencyMs": 200
+      }
+    }
+  ],
+  "bargeIn": [
+    {
+      "name": "erle_30_db",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {
+          "aecErleDb": 30
+        }
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 50,
+        "withinBudget": true,
+        "residualEchoDbfs": -44,
+        "falseSelfInterruption": false
+      }
+    },
+    {
+      "name": "erle_26_db",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {
+          "aecErleDb": 26
+        }
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 50,
+        "withinBudget": true,
+        "residualEchoDbfs": -40,
+        "falseSelfInterruption": false
+      }
+    },
+    {
+      "name": "erle_22_db",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {
+          "aecErleDb": 22
+        }
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 50,
+        "withinBudget": true,
+        "residualEchoDbfs": -36,
+        "falseSelfInterruption": false
+      }
+    },
+    {
+      "name": "erle_20_db",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {
+          "aecErleDb": 20
+        }
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 50,
+        "withinBudget": true,
+        "residualEchoDbfs": -34,
+        "falseSelfInterruption": true
+      }
+    },
+    {
+      "name": "erle_15_db",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {
+          "aecErleDb": 15
+        }
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 50,
+        "withinBudget": true,
+        "residualEchoDbfs": -29,
+        "falseSelfInterruption": true
+      }
+    },
+    {
+      "name": "erle_10_db",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {
+          "aecErleDb": 10
+        }
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 50,
+        "withinBudget": true,
+        "residualEchoDbfs": -24,
+        "falseSelfInterruption": true
+      }
+    },
+    {
+      "name": "user_dip_resets_run",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -60,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {}
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 80,
+        "withinBudget": true,
+        "residualEchoDbfs": -40,
+        "falseSelfInterruption": false
+      }
+    },
+    {
+      "name": "agent_silent_no_barge",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "options": {}
+      },
+      "expected": {
+        "detected": false,
+        "detectionMs": null,
+        "withinBudget": false,
+        "residualEchoDbfs": -40,
+        "falseSelfInterruption": false
+      }
+    },
+    {
+      "name": "user_too_quiet",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -45,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {}
+      },
+      "expected": {
+        "detected": false,
+        "detectionMs": null,
+        "withinBudget": false,
+        "residualEchoDbfs": -40,
+        "falseSelfInterruption": false
+      }
+    },
+    {
+      "name": "tight_budget_40ms",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {
+          "budgetMs": 40
+        }
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 50,
+        "withinBudget": false,
+        "residualEchoDbfs": -40,
+        "falseSelfInterruption": false
+      }
+    },
+    {
+      "name": "agent_starts_mid_user",
+      "input": {
+        "userFramesDbfs": [
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -24,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0,
+          -70.0
+        ],
+        "agentSpeaking": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "options": {}
+      },
+      "expected": {
+        "detected": true,
+        "detectionMs": 50,
+        "withinBudget": true,
+        "residualEchoDbfs": -40,
+        "falseSelfInterruption": false
+      }
+    }
+  ],
+  "falseSelfInterruptionRate": [
+    {
+      "name": "erle_ge_22_zero_pct",
+      "input": {
+        "erleDbList": [
+          22,
+          24,
+          26,
+          28,
+          30,
+          35
+        ]
+      },
+      "expected": 0.0
+    },
+    {
+      "name": "erle_10_full_pct",
+      "input": {
+        "erleDbList": [
+          10
+        ]
+      },
+      "expected": 100.0
+    },
+    {
+      "name": "mixed_half",
+      "input": {
+        "erleDbList": [
+          10,
+          15,
+          26,
+          30
+        ]
+      },
+      "expected": 50.0
+    }
+  ],
+  "rfc3550": [
+    {
+      "name": "perfect_pacing",
+      "input": {
+        "packets": [
+          {
+            "seq": 0,
+            "sendTsMs": 0,
+            "arrivalMs": 50
+          },
+          {
+            "seq": 1,
+            "sendTsMs": 20,
+            "arrivalMs": 70
+          },
+          {
+            "seq": 2,
+            "sendTsMs": 40,
+            "arrivalMs": 90
+          },
+          {
+            "seq": 3,
+            "sendTsMs": 60,
+            "arrivalMs": 110
+          },
+          {
+            "seq": 4,
+            "sendTsMs": 80,
+            "arrivalMs": 130
+          },
+          {
+            "seq": 5,
+            "sendTsMs": 100,
+            "arrivalMs": 150
+          },
+          {
+            "seq": 6,
+            "sendTsMs": 120,
+            "arrivalMs": 170
+          },
+          {
+            "seq": 7,
+            "sendTsMs": 140,
+            "arrivalMs": 190
+          }
+        ]
+      },
+      "expected": {
+        "trace": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "finalJitterMs": 0.0
+      }
+    },
+    {
+      "name": "alternating_5ms",
+      "input": {
+        "packets": [
+          {
+            "seq": 0,
+            "sendTsMs": 0,
+            "arrivalMs": 50
+          },
+          {
+            "seq": 1,
+            "sendTsMs": 20,
+            "arrivalMs": 75
+          },
+          {
+            "seq": 2,
+            "sendTsMs": 40,
+            "arrivalMs": 90
+          },
+          {
+            "seq": 3,
+            "sendTsMs": 60,
+            "arrivalMs": 115
+          },
+          {
+            "seq": 4,
+            "sendTsMs": 80,
+            "arrivalMs": 130
+          },
+          {
+            "seq": 5,
+            "sendTsMs": 100,
+            "arrivalMs": 155
+          },
+          {
+            "seq": 6,
+            "sendTsMs": 120,
+            "arrivalMs": 170
+          },
+          {
+            "seq": 7,
+            "sendTsMs": 140,
+            "arrivalMs": 195
+          },
+          {
+            "seq": 8,
+            "sendTsMs": 160,
+            "arrivalMs": 210
+          },
+          {
+            "seq": 9,
+            "sendTsMs": 180,
+            "arrivalMs": 235
+          }
+        ]
+      },
+      "expected": {
+        "trace": [
+          0.0,
+          0.3125,
+          0.60546875,
+          0.880126953125,
+          1.1376190185546875,
+          1.3790178298950195,
+          1.6053292155265808,
+          1.8174961395561695,
+          2.016402630833909,
+          2.2028774664067896
+        ],
+        "finalJitterMs": 2.2028774664067896
+      }
+    },
+    {
+      "name": "single_spike_40ms",
+      "input": {
+        "packets": [
+          {
+            "seq": 0,
+            "sendTsMs": 0,
+            "arrivalMs": 50
+          },
+          {
+            "seq": 1,
+            "sendTsMs": 20,
+            "arrivalMs": 70
+          },
+          {
+            "seq": 2,
+            "sendTsMs": 40,
+            "arrivalMs": 90
+          },
+          {
+            "seq": 3,
+            "sendTsMs": 60,
+            "arrivalMs": 110
+          },
+          {
+            "seq": 4,
+            "sendTsMs": 80,
+            "arrivalMs": 170
+          },
+          {
+            "seq": 5,
+            "sendTsMs": 100,
+            "arrivalMs": 150
+          },
+          {
+            "seq": 6,
+            "sendTsMs": 120,
+            "arrivalMs": 170
+          },
+          {
+            "seq": 7,
+            "sendTsMs": 140,
+            "arrivalMs": 190
+          },
+          {
+            "seq": 8,
+            "sendTsMs": 160,
+            "arrivalMs": 210
+          },
+          {
+            "seq": 9,
+            "sendTsMs": 180,
+            "arrivalMs": 230
+          }
+        ]
+      },
+      "expected": {
+        "trace": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          2.5,
+          4.84375,
+          4.541015625,
+          4.2572021484375,
+          3.9911270141601562,
+          3.7416815757751465
+        ],
+        "finalJitterMs": 3.7416815757751465
+      }
+    },
+    {
+      "name": "ramp_delay",
+      "input": {
+        "packets": [
+          {
+            "seq": 0,
+            "sendTsMs": 0,
+            "arrivalMs": 50
+          },
+          {
+            "seq": 1,
+            "sendTsMs": 20,
+            "arrivalMs": 73
+          },
+          {
+            "seq": 2,
+            "sendTsMs": 40,
+            "arrivalMs": 96
+          },
+          {
+            "seq": 3,
+            "sendTsMs": 60,
+            "arrivalMs": 119
+          },
+          {
+            "seq": 4,
+            "sendTsMs": 80,
+            "arrivalMs": 142
+          },
+          {
+            "seq": 5,
+            "sendTsMs": 100,
+            "arrivalMs": 165
+          },
+          {
+            "seq": 6,
+            "sendTsMs": 120,
+            "arrivalMs": 188
+          },
+          {
+            "seq": 7,
+            "sendTsMs": 140,
+            "arrivalMs": 211
+          }
+        ]
+      },
+      "expected": {
+        "trace": [
+          0.0,
+          0.1875,
+          0.36328125,
+          0.528076171875,
+          0.6825714111328125,
+          0.8274106979370117,
+          0.9631975293159485,
+          1.0904976837337017
+        ],
+        "finalJitterMs": 1.0904976837337017
+      }
+    },
+    {
+      "name": "single_packet",
+      "input": {
+        "packets": [
+          {
+            "seq": 0,
+            "sendTsMs": 0,
+            "arrivalMs": 33
+          }
+        ]
+      },
+      "expected": {
+        "trace": [
+          0.0
+        ],
+        "finalJitterMs": 0.0
+      }
+    }
+  ],
+  "playout": [
+    {
+      "name": "zero_jitter",
+      "input": {
+        "jitterMs": 0
+      },
+      "expected": 20
+    },
+    {
+      "name": "jitter_2_5",
+      "input": {
+        "jitterMs": 2.5
+      },
+      "expected": 40
+    },
+    {
+      "name": "jitter_5",
+      "input": {
+        "jitterMs": 5
+      },
+      "expected": 40
+    },
+    {
+      "name": "jitter_7_3",
+      "input": {
+        "jitterMs": 7.3
+      },
+      "expected": 60
+    },
+    {
+      "name": "jitter_12",
+      "input": {
+        "jitterMs": 12
+      },
+      "expected": 80
+    },
+    {
+      "name": "clamp_max",
+      "input": {
+        "jitterMs": 80
+      },
+      "expected": 200
+    },
+    {
+      "name": "frame_10ms",
+      "input": {
+        "jitterMs": 6.1,
+        "frameMs": 10
+      },
+      "expected": 50
+    },
+    {
+      "name": "k_2_min_40",
+      "input": {
+        "jitterMs": 3,
+        "k": 2,
+        "minMs": 40
+      },
+      "expected": 40
+    }
+  ],
+  "jaccard": [
+    {
+      "name": "identical",
+      "input": {
+        "a": "The voucher API scales",
+        "b": "the voucher api scales"
+      },
+      "expected": 1.0
+    },
+    {
+      "name": "disjoint",
+      "input": {
+        "a": "hello world",
+        "b": "redis lock"
+      },
+      "expected": 0.0
+    },
+    {
+      "name": "partial",
+      "input": {
+        "a": "we use redis optimistic locking",
+        "b": "redis locking at scale"
+      },
+      "expected": 0.2857142857142857
+    },
+    {
+      "name": "punctuation",
+      "input": {
+        "a": "Hello, world!!",
+        "b": "hello world"
+      },
+      "expected": 1.0
+    },
+    {
+      "name": "both_empty",
+      "input": {
+        "a": "",
+        "b": "   "
+      },
+      "expected": 0.0
+    },
+    {
+      "name": "duplicates",
+      "input": {
+        "a": "go go go now",
+        "b": "go now"
+      },
+      "expected": 1.0
+    }
+  ],
+  "cosine": [
+    {
+      "name": "parallel",
+      "input": {
+        "a": [
+          1,
+          2,
+          3
+        ],
+        "b": [
+          2,
+          4,
+          6
+        ]
+      },
+      "expected": 1.0
+    },
+    {
+      "name": "orthogonal",
+      "input": {
+        "a": [
+          1,
+          0,
+          0
+        ],
+        "b": [
+          0,
+          1,
+          0
+        ]
+      },
+      "expected": 0.0
+    },
+    {
+      "name": "opposite",
+      "input": {
+        "a": [
+          1,
+          -2,
+          0.5
+        ],
+        "b": [
+          -1,
+          2,
+          -0.5
+        ]
+      },
+      "expected": -1.0
+    },
+    {
+      "name": "generic",
+      "input": {
+        "a": [
+          0.3,
+          0.8,
+          -0.1,
+          0.45
+        ],
+        "b": [
+          0.25,
+          0.7,
+          0.05,
+          0.5
+        ]
+      },
+      "expected": 0.9815840551681402
+    },
+    {
+      "name": "zero_vector",
+      "input": {
+        "a": [
+          0,
+          0,
+          0
+        ],
+        "b": [
+          1,
+          2,
+          3
+        ]
+      },
+      "expected": 0.0
+    }
+  ],
+  "echo": [
+    {
+      "name": "exact_echo",
+      "input": {
+        "stt": "Well I scaled the voucher API",
+        "lastTts": "well i scaled the voucher api",
+        "threshold": 0.7
+      },
+      "expected": {
+        "jaccard": 1.0,
+        "isEcho": true
+      }
+    },
+    {
+      "name": "near_echo",
+      "input": {
+        "stt": "well i scaled the voucher api to 5000 rps",
+        "lastTts": "well i scaled the voucher api to five thousand rps",
+        "threshold": 0.5
+      },
+      "expected": {
+        "jaccard": 0.7272727272727273,
+        "isEcho": true
+      }
+    },
+    {
+      "name": "genuine_reply",
+      "input": {
+        "stt": "can you explain the redis lock",
+        "lastTts": "well i scaled the voucher api",
+        "threshold": 0.7
+      },
+      "expected": {
+        "jaccard": 0.09090909090909091,
+        "isEcho": false
+      }
+    },
+    {
+      "name": "boundary_equal_not_echo",
+      "input": {
+        "stt": "a b c d e f g h i",
+        "lastTts": "a b c d e f g j",
+        "threshold": 0.7
+      },
+      "expected": {
+        "jaccard": 0.7,
+        "isEcho": false
+      }
+    },
+    {
+      "name": "loose_threshold",
+      "input": {
+        "stt": "redis lock design",
+        "lastTts": "redis lock",
+        "threshold": 0.6
+      },
+      "expected": {
+        "jaccard": 0.6666666666666666,
+        "isEcho": true
+      }
+    }
+  ],
+  "budget": [
+    {
+      "name": "native_s2s_300",
+      "input": {
+        "stages": [
+          {
+            "name": "mic_capture",
+            "ms": 20
+          },
+          {
+            "name": "uplink_network",
+            "ms": 35
+          },
+          {
+            "name": "s2s_first_audio",
+            "ms": 150
+          },
+          {
+            "name": "downlink_network",
+            "ms": 35
+          },
+          {
+            "name": "jitter_buffer",
+            "ms": 15
+          }
+        ],
+        "budgetMs": 300
+      },
+      "expected": {
+        "totalMs": 255,
+        "withinBudget": true,
+        "headroomMs": 45,
+        "dominantStage": "s2s_first_audio"
+      }
+    },
+    {
+      "name": "cascaded_300",
+      "input": {
+        "stages": [
+          {
+            "name": "mic_capture",
+            "ms": 20
+          },
+          {
+            "name": "uplink_network",
+            "ms": 35
+          },
+          {
+            "name": "asr_endpointing",
+            "ms": 300
+          },
+          {
+            "name": "llm_ttft",
+            "ms": 350
+          },
+          {
+            "name": "tts_first_audio",
+            "ms": 220
+          },
+          {
+            "name": "downlink_network",
+            "ms": 35
+          },
+          {
+            "name": "jitter_buffer",
+            "ms": 20
+          }
+        ],
+        "budgetMs": 300
+      },
+      "expected": {
+        "totalMs": 980,
+        "withinBudget": false,
+        "headroomMs": -680,
+        "dominantStage": "llm_ttft"
+      }
+    },
+    {
+      "name": "cascaded_1000",
+      "input": {
+        "stages": [
+          {
+            "name": "mic_capture",
+            "ms": 20
+          },
+          {
+            "name": "uplink_network",
+            "ms": 35
+          },
+          {
+            "name": "asr_endpointing",
+            "ms": 300
+          },
+          {
+            "name": "llm_ttft",
+            "ms": 350
+          },
+          {
+            "name": "tts_first_audio",
+            "ms": 220
+          },
+          {
+            "name": "downlink_network",
+            "ms": 35
+          },
+          {
+            "name": "jitter_buffer",
+            "ms": 20
+          }
+        ],
+        "budgetMs": 1000
+      },
+      "expected": {
+        "totalMs": 980,
+        "withinBudget": true,
+        "headroomMs": 20,
+        "dominantStage": "llm_ttft"
+      }
+    },
+    {
+      "name": "native_exact_255",
+      "input": {
+        "stages": [
+          {
+            "name": "mic_capture",
+            "ms": 20
+          },
+          {
+            "name": "uplink_network",
+            "ms": 35
+          },
+          {
+            "name": "s2s_first_audio",
+            "ms": 150
+          },
+          {
+            "name": "downlink_network",
+            "ms": 35
+          },
+          {
+            "name": "jitter_buffer",
+            "ms": 15
+          }
+        ],
+        "budgetMs": 255
+      },
+      "expected": {
+        "totalMs": 255,
+        "withinBudget": true,
+        "headroomMs": 0,
+        "dominantStage": "s2s_first_audio"
+      }
+    },
+    {
+      "name": "tie_first_wins",
+      "input": {
+        "stages": [
+          {
+            "name": "a",
+            "ms": 50
+          },
+          {
+            "name": "b",
+            "ms": 50
+          },
+          {
+            "name": "c",
+            "ms": 10
+          }
+        ],
+        "budgetMs": 100
+      },
+      "expected": {
+        "totalMs": 110,
+        "withinBudget": false,
+        "headroomMs": -10,
+        "dominantStage": "a"
+      }
+    }
+  ],
+  "latencyRatio": {
+    "input": {
+      "slowMs": 980,
+      "fastMs": 255
+    },
+    "expected": 3.84
+  },
+  "fade": [
+    {
+      "name": "t0_T80",
+      "input": {
+        "tMs": 0,
+        "fadeMs": 80
+      },
+      "expected": {
+        "gain": 1.0,
+        "gainDb": 0.0
+      }
+    },
+    {
+      "name": "t10_T80",
+      "input": {
+        "tMs": 10,
+        "fadeMs": 80
+      },
+      "expected": {
+        "gain": 0.5623413382639479,
+        "gainDb": -4.999999798065995
+      }
+    },
+    {
+      "name": "t20_T80",
+      "input": {
+        "tMs": 20,
+        "fadeMs": 80
+      },
+      "expected": {
+        "gain": 0.3162277807204879,
+        "gainDb": -9.999999596131993
+      }
+    },
+    {
+      "name": "t40_T80",
+      "input": {
+        "tMs": 40,
+        "fadeMs": 80
+      },
+      "expected": {
+        "gain": 0.10000000929940499,
+        "gainDb": -19.999999192263985
+      }
+    },
+    {
+      "name": "t80_T80",
+      "input": {
+        "tMs": 80,
+        "fadeMs": 80
+      },
+      "expected": {
+        "gain": 0.010000001859881084,
+        "gainDb": -39.99999838452797
+      }
+    },
+    {
+      "name": "t120_T80",
+      "input": {
+        "tMs": 120,
+        "fadeMs": 80
+      },
+      "expected": {
+        "gain": 0.010000001859881084,
+        "gainDb": -39.99999838452797
+      }
+    },
+    {
+      "name": "t-5_T80",
+      "input": {
+        "tMs": -5,
+        "fadeMs": 80
+      },
+      "expected": {
+        "gain": 1.0,
+        "gainDb": 0.0
+      }
+    },
+    {
+      "name": "t25_T50",
+      "input": {
+        "tMs": 25,
+        "fadeMs": 50
+      },
+      "expected": {
+        "gain": 0.10000000929940499,
+        "gainDb": -19.999999192263985
+      }
+    }
+  ],
+  "eModel": [
+    {
+      "name": "fec_ppl3_d150",
+      "input": {
+        "delayMs": 150,
+        "bpl": 26.0,
+        "ppl": 3
+      },
+      "expected": {
+        "r": 78.37241379310345,
+        "mos": 3.961023961488212
+      }
+    },
+    {
+      "name": "nofec_ppl3_d150",
+      "input": {
+        "delayMs": 150,
+        "bpl": 14.5,
+        "ppl": 3
+      },
+      "expected": {
+        "r": 71.91428571428571,
+        "mos": 3.685448324408163
+      }
+    },
+    {
+      "name": "fec_ppl5_d150",
+      "input": {
+        "delayMs": 150,
+        "bpl": 26.0,
+        "ppl": 5
+      },
+      "expected": {
+        "r": 72.87741935483871,
+        "mos": 3.7288863619879833
+      }
+    },
+    {
+      "name": "nofec_ppl5_d150",
+      "input": {
+        "delayMs": 150,
+        "bpl": 14.5,
+        "ppl": 5
+      },
+      "expected": {
+        "r": 63.841025641025645,
+        "mos": 3.296502961878252
+      }
+    },
+    {
+      "name": "clean_d50",
+      "input": {
+        "delayMs": 50,
+        "bpl": 26.0,
+        "ppl": 0
+      },
+      "expected": {
+        "r": 90.6,
+        "mos": 4.353421288000001
+      }
+    },
+    {
+      "name": "long_delay_d300",
+      "input": {
+        "delayMs": 300,
+        "bpl": 26.0,
+        "ppl": 1
+      },
+      "expected": {
+        "r": 67.58448148148148,
+        "mos": 3.4817686833655355
+      }
+    },
+    {
+      "name": "bursty_ppl4_burst2",
+      "input": {
+        "delayMs": 120,
+        "bpl": 26.0,
+        "ppl": 4,
+        "burstR": 2
+      },
+      "expected": {
+        "r": 75.34857142857143,
+        "mos": 3.8367644201064497
+      }
+    },
+    {
+      "name": "codec_ie10_d100",
+      "input": {
+        "delayMs": 100,
+        "bpl": 20.0,
+        "ppl": 1,
+        "ie": 10
+      },
+      "expected": {
+        "r": 75.35238095238094,
+        "mos": 3.8369265286288736
+      }
+    },
+    {
+      "name": "mos_clamp_low",
+      "input": {
+        "rOverride": -5.0
+      },
+      "expected": {
+        "r": -5.0,
+        "mos": 1.0
+      }
+    },
+    {
+      "name": "mos_clamp_high",
+      "input": {
+        "rOverride": 104.0
+      },
+      "expected": {
+        "r": 104.0,
+        "mos": 4.5
+      }
+    },
+    {
+      "name": "mos_r_60",
+      "input": {
+        "rOverride": 60.0
+      },
+      "expected": {
+        "r": 60.0,
+        "mos": 3.1
+      }
+    }
+  ],
+  "lehmer": [
+    {
+      "name": "seed_1",
+      "input": {
+        "seed": 1,
+        "n": 6
+      },
+      "expected": [
+        48271,
+        182605794,
+        1291394886,
+        1914720637,
+        2078669041,
+        407355683
+      ]
+    },
+    {
+      "name": "seed_42",
+      "input": {
+        "seed": 42,
+        "n": 6
+      },
+      "expected": [
+        2027382,
+        1226992407,
+        551494037,
+        961371815,
+        1404753842,
+        2076553157
+      ]
+    },
+    {
+      "name": "seed_20261205",
+      "input": {
+        "seed": 20261205,
+        "n": 6
+      },
+      "expected": [
+        923567170,
+        1897834997,
+        888242814,
+        1857862239,
+        1951040049,
+        758866094
+      ]
+    },
+    {
+      "name": "seed_2147483646",
+      "input": {
+        "seed": 2147483646,
+        "n": 6
+      },
+      "expected": [
+        2147435376,
+        1964877853,
+        856088761,
+        232763010,
+        68814606,
+        1740127964
+      ]
+    },
+    {
+      "name": "seed_0",
+      "input": {
+        "seed": 0,
+        "n": 6
+      },
+      "expected": [
+        48271,
+        182605794,
+        1291394886,
+        1914720637,
+        2078669041,
+        407355683
+      ]
+    }
+  ],
+  "netEq": [
+    {
+      "name": "seed_42",
+      "input": {
+        "seed": 42,
+        "frames": 40
+      },
+      "expected": {
+        "frames": [
+          {
+            "index": 0,
+            "jitterMs": 0.014161099686362361,
+            "lost": false,
+            "smoothedJitterMs": 0.0008850687303976476,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 1,
+            "jitterMs": 3.8521413499732233,
+            "lost": false,
+            "smoothedJitterMs": 0.24158858630807425,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 2,
+            "jitterMs": 9.8120922408123,
+            "lost": false,
+            "smoothedJitterMs": 0.8397450647145883,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 3,
+            "jitterMs": 9.434769225509264,
+            "lost": false,
+            "smoothedJitterMs": 1.3769340747642556,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 4,
+            "jitterMs": 0.6308842336902787,
+            "lost": false,
+            "smoothedJitterMs": 1.330305959697132,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 5,
+            "jitterMs": 11.41509489455032,
+            "lost": false,
+            "smoothedJitterMs": 1.9606052681254562,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 6,
+            "jitterMs": 6.8047073189191085,
+            "lost": true,
+            "smoothedJitterMs": 2.2633616463000594,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 7,
+            "jitterMs": 12.908835095776634,
+            "lost": false,
+            "smoothedJitterMs": 2.9287037368923454,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 8,
+            "jitterMs": 12.279358274433463,
+            "lost": false,
+            "smoothedJitterMs": 3.5131196454886653,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 9,
+            "jitterMs": 7.513392412808441,
+            "lost": false,
+            "smoothedJitterMs": 3.7631366934461514,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 10,
+            "jitterMs": 7.174461105453996,
+            "lost": false,
+            "smoothedJitterMs": 3.9763444691966416,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 11,
+            "jitterMs": 11.683544761819553,
+            "lost": false,
+            "smoothedJitterMs": 4.458044487485574,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 12,
+            "jitterMs": 12.9666003575393,
+            "lost": false,
+            "smoothedJitterMs": 4.989829229363932,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 13,
+            "jitterMs": 13.769147770371823,
+            "lost": false,
+            "smoothedJitterMs": 5.538536638176925,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 14,
+            "jitterMs": 1.3120763289332744,
+            "lost": false,
+            "smoothedJitterMs": 5.274382868849197,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 15,
+            "jitterMs": 4.833465767946777,
+            "lost": false,
+            "smoothedJitterMs": 5.246825550042796,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 16,
+            "jitterMs": 77.59136440120236,
+            "lost": false,
+            "smoothedJitterMs": 9.768359228240268,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 17,
+            "jitterMs": 9.120746706202974,
+            "lost": false,
+            "smoothedJitterMs": 9.727883445612937,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 18,
+            "jitterMs": 71.96929271890279,
+            "lost": false,
+            "smoothedJitterMs": 13.617971525193553,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 19,
+            "jitterMs": 13.216610114656673,
+            "lost": false,
+            "smoothedJitterMs": 13.592886437034998,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 20,
+            "jitterMs": 8.975312786165304,
+            "lost": false,
+            "smoothedJitterMs": 13.304288083855642,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 21,
+            "jitterMs": 2.7160677070338592,
+            "lost": false,
+            "smoothedJitterMs": 12.64252431030428,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 22,
+            "jitterMs": 10.20067728599565,
+            "lost": false,
+            "smoothedJitterMs": 12.48990887128499,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 23,
+            "jitterMs": 0.14700070728873865,
+            "lost": false,
+            "smoothedJitterMs": 11.718477111035225,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 24,
+            "jitterMs": 5.873021712001889,
+            "lost": false,
+            "smoothedJitterMs": 11.353136148595642,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 25,
+            "jitterMs": 7.899344248184629,
+            "lost": false,
+            "smoothedJitterMs": 11.137274154819954,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 26,
+            "jitterMs": 13.519087218921207,
+            "lost": false,
+            "smoothedJitterMs": 11.286137471326283,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 27,
+            "jitterMs": 0.7663587414502906,
+            "lost": false,
+            "smoothedJitterMs": 10.628651300709034,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 28,
+            "jitterMs": 6.471371015753304,
+            "lost": false,
+            "smoothedJitterMs": 10.368821282899301,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 29,
+            "jitterMs": 2.6002186083235865,
+            "lost": false,
+            "smoothedJitterMs": 9.88328361573832,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 30,
+            "jitterMs": 3.5465035138402614,
+            "lost": false,
+            "smoothedJitterMs": 9.487234859369691,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 31,
+            "jitterMs": 5.068590962359957,
+            "lost": false,
+            "smoothedJitterMs": 9.211069615806583,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 32,
+            "jitterMs": 2.142964046049381,
+            "lost": false,
+            "smoothedJitterMs": 8.769313017696758,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 33,
+            "jitterMs": 6.142299725274695,
+            "lost": false,
+            "smoothedJitterMs": 8.60512468692038,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 34,
+            "jitterMs": 8.319767540469659,
+            "lost": false,
+            "smoothedJitterMs": 8.58728986526721,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 35,
+            "jitterMs": 2.622888925309707,
+            "lost": false,
+            "smoothedJitterMs": 8.214514806519865,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 36,
+            "jitterMs": 4.779985726242878,
+            "lost": false,
+            "smoothedJitterMs": 7.999856739002554,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 37,
+            "jitterMs": 61.6415812455311,
+            "lost": false,
+            "smoothedJitterMs": 11.352464520660588,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 38,
+            "jitterMs": 86.75572149770133,
+            "lost": false,
+            "smoothedJitterMs": 16.065168081725634,
+            "playoutTargetMs": 100
+          },
+          {
+            "index": 39,
+            "jitterMs": 0.24391873285356852,
+            "lost": false,
+            "smoothedJitterMs": 15.07633999742113,
+            "playoutTargetMs": 100
+          }
+        ],
+        "lossCount": 1,
+        "finalSmoothedJitterMs": 15.07633999742113,
+        "maxPlayoutTargetMs": 100,
+        "finalSeed": 2033116338
+      }
+    },
+    {
+      "name": "seed_7",
+      "input": {
+        "seed": 7,
+        "frames": 40
+      },
+      "expected": {
+        "frames": [
+          {
+            "index": 0,
+            "jitterMs": 0.0023601832810603938,
+            "lost": false,
+            "smoothedJitterMs": 0.0001475114550662746,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 1,
+            "jitterMs": 3.1420235583288707,
+            "lost": false,
+            "smoothedJitterMs": 0.19651476438467905,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 2,
+            "jitterMs": 11.63534870680205,
+            "lost": false,
+            "smoothedJitterMs": 0.9114418857857648,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 3,
+            "jitterMs": 9.072461537584877,
+            "lost": false,
+            "smoothedJitterMs": 1.4215056140232094,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 4,
+            "jitterMs": 12.605147372281714,
+            "lost": false,
+            "smoothedJitterMs": 2.120483223914366,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 5,
+            "jitterMs": 9.402515815758386,
+            "lost": false,
+            "smoothedJitterMs": 2.575610260904617,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 6,
+            "jitterMs": 1.1341178864865182,
+            "lost": false,
+            "smoothedJitterMs": 2.485516987503486,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 7,
+            "jitterMs": 2.151472515962772,
+            "lost": false,
+            "smoothedJitterMs": 2.4646392080321915,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 8,
+            "jitterMs": 2.046559712405577,
+            "lost": false,
+            "smoothedJitterMs": 2.438509239555528,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 9,
+            "jitterMs": 1.2522320688014068,
+            "lost": false,
+            "smoothedJitterMs": 2.3643669163833954,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 10,
+            "jitterMs": 1.195743517575666,
+            "lost": false,
+            "smoothedJitterMs": 2.291327953957912,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 11,
+            "jitterMs": 4.447257460303259,
+            "lost": false,
+            "smoothedJitterMs": 2.426073548104496,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 12,
+            "jitterMs": 4.6611000595898835,
+            "lost": false,
+            "smoothedJitterMs": 2.565762705072333,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 13,
+            "jitterMs": 2.294857961728637,
+            "lost": true,
+            "smoothedJitterMs": 2.5488311586133516,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 14,
+            "jitterMs": 5.218679388155546,
+            "lost": false,
+            "smoothedJitterMs": 2.715696672959739,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 15,
+            "jitterMs": 8.30557762799113,
+            "lost": false,
+            "smoothedJitterMs": 3.065064232649201,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 16,
+            "jitterMs": 2.3879568220060117,
+            "lost": false,
+            "smoothedJitterMs": 3.0227450194840015,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 17,
+            "jitterMs": 11.520124451033828,
+            "lost": false,
+            "smoothedJitterMs": 3.553831233955866,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 18,
+            "jitterMs": 12.359846463594515,
+            "lost": false,
+            "smoothedJitterMs": 4.104207185808281,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 19,
+            "jitterMs": 2.202768352442779,
+            "lost": false,
+            "smoothedJitterMs": 3.9853672587229374,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 20,
+            "jitterMs": 3.995885464360884,
+            "lost": true,
+            "smoothedJitterMs": 3.986024646575309,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 21,
+            "jitterMs": 2.95267795117231,
+            "lost": false,
+            "smoothedJitterMs": 3.9214404781126215,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 22,
+            "jitterMs": 6.700112880999275,
+            "lost": false,
+            "smoothedJitterMs": 4.095107503293037,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 23,
+            "jitterMs": 7.524500117881457,
+            "lost": false,
+            "smoothedJitterMs": 4.3094445417048135,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 24,
+            "jitterMs": 8.478836952000316,
+            "lost": false,
+            "smoothedJitterMs": 4.570031567348282,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 25,
+            "jitterMs": 8.816557374697439,
+            "lost": false,
+            "smoothedJitterMs": 4.835439430307605,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 26,
+            "jitterMs": 4.7531812031535345,
+            "lost": false,
+            "smoothedJitterMs": 4.830298291110475,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 27,
+            "jitterMs": 2.627726456908382,
+            "lost": false,
+            "smoothedJitterMs": 4.692637551472845,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 28,
+            "jitterMs": 1.078561835958884,
+            "lost": false,
+            "smoothedJitterMs": 4.466757819253222,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 29,
+            "jitterMs": 5.4333697680539315,
+            "lost": false,
+            "smoothedJitterMs": 4.527171066053266,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 30,
+            "jitterMs": 0.591083918973377,
+            "lost": false,
+            "smoothedJitterMs": 4.281165619360773,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 31,
+            "jitterMs": 13.344765160393326,
+            "lost": false,
+            "smoothedJitterMs": 4.847640590675308,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 32,
+            "jitterMs": 2.8571606743415634,
+            "lost": false,
+            "smoothedJitterMs": 4.723235595904449,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 33,
+            "jitterMs": 13.523716620879116,
+            "lost": false,
+            "smoothedJitterMs": 5.273265659965366,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 34,
+            "jitterMs": 1.3866279234116095,
+            "lost": false,
+            "smoothedJitterMs": 5.030350801430757,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 35,
+            "jitterMs": 7.937148154218284,
+            "lost": false,
+            "smoothedJitterMs": 5.212025635979977,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 36,
+            "jitterMs": 0.7966642877071464,
+            "lost": false,
+            "smoothedJitterMs": 4.936065551712925,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 37,
+            "jitterMs": 9.808207906227656,
+            "lost": false,
+            "smoothedJitterMs": 5.240574448870096,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 38,
+            "jitterMs": 12.433778607488506,
+            "lost": false,
+            "smoothedJitterMs": 5.690149708783747,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 39,
+            "jitterMs": 5.0406531221422615,
+            "lost": false,
+            "smoothedJitterMs": 5.649556172118654,
+            "playoutTargetMs": 60
+          }
+        ],
+        "lossCount": 2,
+        "finalSmoothedJitterMs": 5.649556172118654,
+        "maxPlayoutTargetMs": 60,
+        "finalSeed": 338852723
+      }
+    },
+    {
+      "name": "seed_20261205",
+      "input": {
+        "seed": 20261205,
+        "frames": 40
+      },
+      "expected": {
+        "frames": [
+          {
+            "index": 0,
+            "jitterMs": 6.451042162464486,
+            "lost": false,
+            "smoothedJitterMs": 0.40319013515403035,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 1,
+            "jitterMs": 6.204304386025436,
+            "lost": false,
+            "smoothedJitterMs": 0.7657597758334932,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 2,
+            "jitterMs": 13.627857318440386,
+            "lost": false,
+            "smoothedJitterMs": 1.5696408722464241,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 3,
+            "jitterMs": 11.152517486434672,
+            "lost": false,
+            "smoothedJitterMs": 2.16857066063319,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 4,
+            "jitterMs": 10.709287301036198,
+            "lost": false,
+            "smoothedJitterMs": 2.7023654506583776,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 5,
+            "jitterMs": 10.77983184288248,
+            "lost": false,
+            "smoothedJitterMs": 3.207207100172384,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 6,
+            "jitterMs": 2.8560385819785474,
+            "lost": false,
+            "smoothedJitterMs": 3.1852590677852692,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 7,
+            "jitterMs": 12.95682678602488,
+            "lost": false,
+            "smoothedJitterMs": 3.795982050175245,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 8,
+            "jitterMs": 2.9825414917350472,
+            "lost": true,
+            "smoothedJitterMs": 3.7451420152727324,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 9,
+            "jitterMs": 12.236222772503375,
+            "lost": false,
+            "smoothedJitterMs": 4.2758345625996474,
+            "playoutTargetMs": 40
+          },
+          {
+            "index": 10,
+            "jitterMs": 97.79534130254541,
+            "lost": false,
+            "smoothedJitterMs": 10.120803733846259,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 11,
+            "jitterMs": 1.441569098477051,
+            "lost": false,
+            "smoothedJitterMs": 9.578351569135684,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 12,
+            "jitterMs": 94.44220401087878,
+            "lost": false,
+            "smoothedJitterMs": 14.882342346744627,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 13,
+            "jitterMs": 7.515495152918387,
+            "lost": false,
+            "smoothedJitterMs": 14.421914397130488,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 14,
+            "jitterMs": 9.701813440631057,
+            "lost": false,
+            "smoothedJitterMs": 14.126908087349273,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 15,
+            "jitterMs": 6.566306001770452,
+            "lost": false,
+            "smoothedJitterMs": 13.654370457000597,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 16,
+            "jitterMs": 1.1002589022276268,
+            "lost": false,
+            "smoothedJitterMs": 12.869738484827288,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 17,
+            "jitterMs": 5.446844124443291,
+            "lost": false,
+            "smoothedJitterMs": 12.405807587303288,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 18,
+            "jitterMs": 1.1382019268992367,
+            "lost": false,
+            "smoothedJitterMs": 11.701582233528034,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 19,
+            "jitterMs": 1.5937650560372347,
+            "lost": false,
+            "smoothedJitterMs": 11.06984365993486,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 20,
+            "jitterMs": 13.507133723938434,
+            "lost": false,
+            "smoothedJitterMs": 11.222174288935083,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 21,
+            "jitterMs": 8.3239545944724,
+            "lost": false,
+            "smoothedJitterMs": 11.041035558031165,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 22,
+            "jitterMs": 2.9435809878369708,
+            "lost": false,
+            "smoothedJitterMs": 10.534944647394028,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 23,
+            "jitterMs": 8.48727433638986,
+            "lost": false,
+            "smoothedJitterMs": 10.406965252956267,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 24,
+            "jitterMs": 69.74311208806145,
+            "lost": false,
+            "smoothedJitterMs": 14.115474430150341,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 25,
+            "jitterMs": 13.766143801047534,
+            "lost": false,
+            "smoothedJitterMs": 14.093641265831415,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 26,
+            "jitterMs": 9.108462915340654,
+            "lost": false,
+            "smoothedJitterMs": 13.782067618925742,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 27,
+            "jitterMs": 7.775334912713307,
+            "lost": false,
+            "smoothedJitterMs": 13.406646824787465,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 28,
+            "jitterMs": 0.35193418867510473,
+            "lost": false,
+            "smoothedJitterMs": 12.590727285030443,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 29,
+            "jitterMs": 1.9587633069412613,
+            "lost": false,
+            "smoothedJitterMs": 11.92622953639987,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 30,
+            "jitterMs": 3.9220747113796297,
+            "lost": false,
+            "smoothedJitterMs": 11.425969859836105,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 31,
+            "jitterMs": 11.798798151686228,
+            "lost": false,
+            "smoothedJitterMs": 11.449271628076737,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 32,
+            "jitterMs": 4.734396093866972,
+            "lost": false,
+            "smoothedJitterMs": 11.029591907188626,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 33,
+            "jitterMs": 7.83107700656684,
+            "lost": false,
+            "smoothedJitterMs": 10.829684725899765,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 34,
+            "jitterMs": 9.659280988694766,
+            "lost": false,
+            "smoothedJitterMs": 10.756534492324453,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 35,
+            "jitterMs": 4.409712610957079,
+            "lost": false,
+            "smoothedJitterMs": 10.359858124738993,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 36,
+            "jitterMs": 12.635630496142259,
+            "lost": false,
+            "smoothedJitterMs": 10.502093897951697,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 37,
+            "jitterMs": 9.43867132972864,
+            "lost": false,
+            "smoothedJitterMs": 10.435629987437757,
+            "playoutTargetMs": 80
+          },
+          {
+            "index": 38,
+            "jitterMs": 2.4701341672195745,
+            "lost": false,
+            "smoothedJitterMs": 9.93778649867412,
+            "playoutTargetMs": 60
+          },
+          {
+            "index": 39,
+            "jitterMs": 10.891659199675386,
+            "lost": false,
+            "smoothedJitterMs": 9.9974035424867,
+            "playoutTargetMs": 60
+          }
+        ],
+        "lossCount": 1,
+        "finalSmoothedJitterMs": 9.9974035424867,
+        "maxPlayoutTargetMs": 80,
+        "finalSeed": 183427678
+      }
+    }
+  ]
+}
