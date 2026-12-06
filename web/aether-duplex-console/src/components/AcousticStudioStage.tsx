@@ -1,6 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { BargeInResponse, JitterSimResponse, PipelineMode } from '../engines/duplexEngine';
+import {
+  DUPLEX_ACTIVITY_PHASES,
+  advanceDirectorState,
+  createInitialDirectorState,
+  getPhaseDescriptor,
+  selectDirectorPhase,
+  toggleDirectorAutoCycle,
+  type DuplexActivityPhaseId,
+  type DuplexDirectorState,
+} from '../engines/duplexActivityDirector';
 import type { Locale } from '../i18n/translations';
 import { StudioStageRuntime, type RenderTier } from '../graphics/studioStageRuntime';
 import {
@@ -93,7 +103,12 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
   const [selectedNode, setSelectedNode] = useState<Exclude<StudioPickId, null>>('iris');
   const [zoomScale, setZoomScale] = useState<number>(1.0);
   const [webglFailed, setWebglFailed] = useState<boolean>(false);
+  const [activePhase, setActivePhase] = useState<DuplexActivityPhaseId>('human_speaks');
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
 
+  const directorRef = useRef<DuplexDirectorState>(
+    createInitialDirectorState('human_speaks', true),
+  );
   const orbitRef = useRef({ yaw: 0, pitch: 0 });
   const zoomRef = useRef<number>(1.0);
   zoomRef.current = zoomScale;
@@ -209,6 +224,16 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
       camera.position.copy(camPosCurrentRef.current);
       camera.lookAt(camTargetCurrentRef.current);
 
+      const prevDirector = directorRef.current;
+      const nextDirector = pausedRef.current
+        ? prevDirector
+        : advanceDirectorState(prevDirector, activeDt);
+      directorRef.current = nextDirector;
+      if (nextDirector.phase !== prevDirector.phase) {
+        setActivePhase(nextDirector.phase);
+      }
+      studio.setActivityState(nextDirector.phase, nextDirector.phaseElapsedSec);
+
       studio.update(activeDt, elapsedSec);
     });
 
@@ -308,6 +333,7 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
       targetBufferMs: jitterSim.target_buffer_ms,
       packetStatuses,
       cutaway,
+      activityPhase: activePhase,
     });
     runtime.requestImmediateRender();
     runtime.publishTelemetrySnapshot();
@@ -321,6 +347,7 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
     jitterSim.target_buffer_ms,
     packetStatuses,
     cutaway,
+    activePhase,
     zoomScale,
   ]);
 
@@ -329,6 +356,13 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
     const studio = studioRef.current;
     const runtime = runtimeRef.current;
     if (!studio || !runtime) return;
+    if (directorRef.current.phase !== 'barge_in') {
+      const next = selectDirectorPhase(directorRef.current, 'barge_in', true);
+      directorRef.current = next;
+      setActivePhase(next.phase);
+      setAutoCycle(next.autoCycle);
+      studio.setActivityState(next.phase, next.phaseElapsedSec);
+    }
     studio.triggerBargeIn();
     runtime.requestImmediateRender();
   }, [bargeInNonce]);
@@ -394,6 +428,26 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
     setZoomScale(next);
     runtimeRef.current?.requestImmediateRender();
   };
+
+  const handleSelectActivityPhase = (phase: DuplexActivityPhaseId): void => {
+    const next = selectDirectorPhase(directorRef.current, phase, true);
+    directorRef.current = next;
+    setActivePhase(next.phase);
+    setAutoCycle(next.autoCycle);
+    studioRef.current?.setActivityState(next.phase, next.phaseElapsedSec);
+    if (phase === 'barge_in') {
+      onFireBargeInRef.current();
+    }
+    runtimeRef.current?.requestImmediateRender();
+  };
+
+  const handleToggleAutoCycle = (): void => {
+    const next = toggleDirectorAutoCycle(directorRef.current);
+    directorRef.current = next;
+    setAutoCycle(next.autoCycle);
+  };
+
+  const activePhaseDescriptor = getPhaseDescriptor(activePhase);
 
   const stateSummaryBadge = useMemo(() => {
     const lightTag =
@@ -512,6 +566,63 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
               {locale === 'vi' ? 'Gốc' : 'Reset'}
             </button>
           </div>
+        </div>
+      </div>
+
+      <div
+        className="stage-director-bar"
+        role="toolbar"
+        aria-label={
+          locale === 'vi'
+            ? 'Thanh điều khiển hội thoại song công trực tiếp'
+            : 'Full-Duplex Live Conversation Bar'
+        }
+      >
+        <div className="director-phase-group" role="group" aria-label="Full-Duplex Phases">
+          <span className="director-kicker">
+            {locale === 'vi' ? 'HỘI THOẠI SỐNG' : 'LIVE DUPLEX'}
+          </span>
+          {DUPLEX_ACTIVITY_PHASES.map((phase) => {
+            const isActive = activePhase === phase.id;
+            return (
+              <button
+                key={phase.id}
+                type="button"
+                className={`director-phase-btn accent-${phase.accent} ${isActive ? 'active' : ''}`}
+                aria-pressed={isActive}
+                data-testid={`btn-phase-${phase.id}`}
+                onClick={() => handleSelectActivityPhase(phase.id)}
+              >
+                <span className="director-phase-dot" aria-hidden="true" />
+                <span className="director-step-code">{phase.stepCode}</span>
+                <span>{locale === 'vi' ? phase.labelVi : phase.labelEn}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="director-meta-group">
+          <span
+            className={`director-live-badge accent-${activePhaseDescriptor.accent}`}
+            data-testid="director-live-badge"
+          >
+            {locale === 'vi' ? activePhaseDescriptor.badgeVi : activePhaseDescriptor.badgeEn}
+          </span>
+          <button
+            type="button"
+            className={`stage-pill-btn director-auto-btn ${autoCycle ? 'active-cyan' : ''}`}
+            aria-pressed={autoCycle}
+            data-testid="btn-director-autocycle"
+            onClick={handleToggleAutoCycle}
+          >
+            {locale === 'vi'
+              ? autoCycle
+                ? 'Tự động: BẬT'
+                : 'Tự động: TẮT'
+              : autoCycle
+                ? 'Auto-Cycle: ON'
+                : 'Auto-Cycle: OFF'}
+          </button>
         </div>
       </div>
 

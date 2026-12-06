@@ -28,6 +28,7 @@ export default defineConfig({
             n.includes('/src/scene/') ||
             n.includes('/src/components/AcousticStudioStage') ||
             n.includes('/src/engines/duplexEngine') ||
+            n.includes('/src/engines/duplexActivityDirector') ||
             n.includes('/src/i18n/translations') ||
             n.includes('/src/utils/studioMotion')
           ) {

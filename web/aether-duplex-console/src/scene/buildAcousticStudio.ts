@@ -19,6 +19,8 @@ import {
 } from '../graphics/duplexShaderLibrary';
 import { applyWorldBoxUVs, createContactShadowTexture } from '../graphics/geometryUtils';
 import type { Vec3Tuple } from '../graphics/spatialToolsOverlay';
+import type { DuplexActivityPhaseId } from '../engines/duplexActivityDirector';
+import { buildLivingDuplexActors } from './livingDuplexActors';
 
 export type StudioLighting = 'walnut' | 'obsidian';
 export type StudioCameraPreset = 'HERO' | 'IRIS' | 'MEL' | 'TOP' | 'CUTAWAY';
@@ -35,6 +37,7 @@ export interface StudioSceneState {
   readonly targetBufferMs: number;
   readonly packetStatuses: readonly StudioPacketStatus[];
   readonly cutaway: boolean;
+  readonly activityPhase?: DuplexActivityPhaseId;
 }
 
 export interface CameraPose {
@@ -43,7 +46,7 @@ export interface CameraPose {
 }
 
 export const CAMERA_POSES: Readonly<Record<StudioCameraPreset, CameraPose>> = {
-  HERO: { position: [4.15, 2.5, 6.75], target: [-0.05, 1.42, 0.15] },
+  HERO: { position: [0.35, 2.38, 7.65], target: [0.0, 1.5, 0.12] },
   IRIS: { position: [2.15, 1.95, 2.55], target: [0, 1.6, 0] },
   MEL: { position: [0.35, 1.45, 3.1], target: [0, 0.72, -0.7] },
   TOP: { position: [0.02, 9.4, 1.6], target: [0, 0.6, 0.2] },
@@ -59,8 +62,8 @@ export interface StudioCalloutAnchor {
 }
 
 export const STUDIO_CALLOUT_ANCHORS: readonly StudioCalloutAnchor[] = [
-  { id: 'mic', position: [-2.85, 2.72, 0.2] },
-  { id: 'speaker', position: [2.95, 2.42, 0.35] },
+  { id: 'mic', position: [-2.72, 2.55, 0.25] },
+  { id: 'speaker', position: [2.72, 2.55, 0.25] },
   { id: 'iris', position: [0, 2.82, 0] },
   { id: 'buffer', position: [-1.15, 1.36, 2.25] },
 ];
@@ -106,6 +109,7 @@ const LIGHTING_PROFILES = {
 export interface AcousticStudioController {
   readonly pickables: THREE.Object3D[];
   applyState(state: StudioSceneState): void;
+  setActivityState(phase: DuplexActivityPhaseId, phaseElapsedSec: number): void;
   triggerBargeIn(): void;
   pick(raycaster: THREE.Raycaster): StudioPickId;
   update(dt: number, elapsed: number): void;
@@ -504,11 +508,11 @@ export function populateAcousticStudio(
   root.add(cursor);
 
   // ---------------------------------------------------------------------------
-  // Suspended large-diaphragm condenser microphone on brass shock-mount
+  // Suspended overhead condenser microphone on brass shock-mount (flanking left-rear)
   // ---------------------------------------------------------------------------
   const mic = new THREE.Group();
-  mic.position.set(-2.85, 2.05, 0.2);
-  mic.rotation.z = -0.1;
+  mic.position.set(-4.45, 2.55, -1.4);
+  mic.rotation.z = -0.08;
   root.add(mic);
   const micBody = shadowed(new THREE.Mesh(track(createCondenserBodyGeometry()), matTitanium), true, false);
   mic.add(micBody);
@@ -560,18 +564,18 @@ export function populateAcousticStudio(
   mic.add(boom);
 
   const lobeMat = track(createCardioidPickupFieldMaterial('#38e4ff'));
-  const lobe = new THREE.Mesh(track(createCardioidLobeGeometry(0.95)), lobeMat);
+  const lobe = new THREE.Mesh(track(createCardioidLobeGeometry(0.58)), lobeMat);
   lobe.rotation.set(Math.PI / 2, 0, -0.55);
   lobe.position.set(0.05, 0.22, 0.02);
   lobe.renderOrder = 5;
   mic.add(lobe);
 
   // ---------------------------------------------------------------------------
-  // Agent-TTS studio monitor (walnut cabinet, champagne woofer) on stand
+  // Agent-TTS studio monitor (walnut cabinet, champagne woofer) flanking right-rear
   // ---------------------------------------------------------------------------
   const speaker = new THREE.Group();
-  speaker.position.set(2.95, 0, 0.35);
-  speaker.rotation.y = -0.62;
+  speaker.position.set(4.15, 0, -0.88);
+  speaker.rotation.y = -0.85;
   root.add(speaker);
   const standGeo = track(
     mergeGeometries([
@@ -704,49 +708,50 @@ export function populateAcousticStudio(
 
   // ---------------------------------------------------------------------------
   // Dual counter-propagating AcousticDuplexWaveGLSL ribbons
+  // Golden Caller Uplink (L->R) & Crisp Cyan AI-Response Downlink (R->L)
   // ---------------------------------------------------------------------------
-  const uplinkX0 = -2.62;
-  const uplinkX1 = 2.3;
-  const downX0 = -2.3;
-  const downX1 = 2.62;
-  const ribbonGeoUp = track(new THREE.PlaneGeometry(uplinkX1 - uplinkX0, 0.34, 120, 4));
+  const uplinkX0 = -2.16;
+  const uplinkX1 = 2.16;
+  const downX0 = -2.16;
+  const downX1 = 2.16;
+  const ribbonGeoUp = track(new THREE.PlaneGeometry(uplinkX1 - uplinkX0, 0.3, 120, 4));
   ribbonGeoUp.rotateX(-Math.PI / 2);
   ribbonGeoUp.translate((uplinkX0 + uplinkX1) / 2, 0, 0);
   const uplinkMat = track(
-    createAcousticDuplexWaveMaterial({ color: '#1fc8ee', colorHot: '#b8f6ff', dir: 1, x0: uplinkX0, x1: uplinkX1, isDownlink: false, amp: 0.2 }),
+    createAcousticDuplexWaveMaterial({ color: '#f6be4f', colorHot: '#fff3c4', dir: 1, x0: uplinkX0, x1: uplinkX1, isDownlink: false, amp: 0.2 }),
   );
   const uplink = new THREE.Mesh(ribbonGeoUp, uplinkMat);
-  uplink.position.set(0, 1.74, 0.16);
+  uplink.position.set(0, 1.72, 0.22);
   uplink.renderOrder = 7;
   root.add(uplink);
 
-  const ribbonGeoDown = track(new THREE.PlaneGeometry(downX1 - downX0, 0.34, 120, 4));
+  const ribbonGeoDown = track(new THREE.PlaneGeometry(downX1 - downX0, 0.3, 120, 4));
   ribbonGeoDown.rotateX(-Math.PI / 2);
   ribbonGeoDown.translate((downX0 + downX1) / 2, 0, 0);
   const downlinkMat = track(
-    createAcousticDuplexWaveMaterial({ color: '#e9b45c', colorHot: '#fff0c8', dir: -1, x0: downX0, x1: downX1, isDownlink: true, amp: 0.24 }),
+    createAcousticDuplexWaveMaterial({ color: '#28dcff', colorHot: '#d4fbff', dir: -1, x0: downX0, x1: downX1, isDownlink: true, amp: 0.22 }),
   );
   downlinkMat.uniforms.uX0.value = downX1;
   downlinkMat.uniforms.uX1.value = downX0;
   const downlink = new THREE.Mesh(ribbonGeoDown, downlinkMat);
-  downlink.position.set(0, 1.5, -0.16);
+  downlink.position.set(0, 1.54, -0.14);
   downlink.renderOrder = 7;
   root.add(downlink);
 
   // ---------------------------------------------------------------------------
-  // Opus RTP packet conduits (mic -> jitter buffer, jitter buffer -> monitor)
+  // Opus RTP packet conduits (caller booth mic -> jitter buffer -> AI booth)
   // ---------------------------------------------------------------------------
   const conduitIn = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-2.62, 1.52, 0.24),
-    new THREE.Vector3(-2.45, 1.1, 1.2),
-    new THREE.Vector3(-2.1, 1.06, 2.1),
+    new THREE.Vector3(-2.22, 1.18, 0.42),
+    new THREE.Vector3(-2.28, 1.02, 1.25),
+    new THREE.Vector3(-2.05, 1.06, 2.08),
     new THREE.Vector3(bufferCenter.x - bufferLength / 2 - 0.05, bufferCenter.y, bufferCenter.z),
   ]);
   const conduitOut = new THREE.CatmullRomCurve3([
     new THREE.Vector3(bufferCenter.x + bufferLength / 2 + 0.05, bufferCenter.y, bufferCenter.z),
-    new THREE.Vector3(2.2, 1.1, 1.9),
-    new THREE.Vector3(2.6, 1.25, 1.0),
-    new THREE.Vector3(2.78, 1.42, 0.6),
+    new THREE.Vector3(2.12, 1.06, 2.02),
+    new THREE.Vector3(2.32, 1.02, 1.22),
+    new THREE.Vector3(2.22, 1.18, 0.42),
   ]);
   const conduitMat = track(createOpusPacketConduitMaterial());
   const conduitGeo = track(
@@ -758,6 +763,24 @@ export function populateAcousticStudio(
   const conduit = new THREE.Mesh(conduitGeo, conduitMat);
   conduit.renderOrder = 2;
   root.add(conduit);
+
+  // ---------------------------------------------------------------------------
+  // Wave 18 Living World: Human Caller Booth, AI Voice Host Holographic Booth,
+  // Dual Desk Condenser Mics, Traveling Wave Rings, Barge-In Shield & AEC Halos
+  // ---------------------------------------------------------------------------
+  const livingActors = buildLivingDuplexActors(
+    root,
+    {
+      walnut: matWalnut,
+      walnutDark: matWalnutDark,
+      titanium: matTitanium,
+      obsidian: matObsidian,
+      gold: matGold,
+      bronze: matBronze,
+      grille: matGrille,
+    },
+    registry,
+  );
 
   // ---------------------------------------------------------------------------
   // 1 InstancedMesh beveled glass-and-brass Mel-frequency spectrum bars
@@ -788,7 +811,9 @@ export function populateAcousticStudio(
   // Contact shadows (Rule 4 grounding, merged into 1 draw call)
   const contactsSpec: Array<[number, number, number, number, number]> = [
     [0, 0.004, 0, 2.6, 2.6],
-    [2.95, 0.004, 0.35, 1.0, 1.0],
+    [-2.72, 0.004, 0.25, 2.25, 2.25],
+    [2.72, 0.004, 0.25, 2.25, 2.25],
+    [4.15, 0.004, -0.88, 1.0, 1.0],
     [0.05, 0.004, 2.35, 5.4, 1.95],
     [-1.72, 0.004, -0.88, 1.7, 1.7],
     [1.72, 0.004, -0.88, 1.7, 1.7],
@@ -819,6 +844,8 @@ export function populateAcousticStudio(
   let fecEnabled = true;
   let cascadeReach = 1;
   let cascadeReachTarget = 1;
+  let activityPhase: DuplexActivityPhaseId = 'human_speaks';
+  let activityPhaseElapsedSec = 0;
   const tmpColor = new THREE.Color();
 
   const applyLighting = (next: StudioLighting): void => {
@@ -867,30 +894,54 @@ export function populateAcousticStudio(
     lossPct = state.lossPct;
     fecEnabled = state.fecEnabled;
     cutawayTarget = state.cutaway ? 1 : 0;
+    if (state.activityPhase) {
+      activityPhase = state.activityPhase;
+    }
     cascadeReachTarget = mode === 'cascaded' ? 0.42 : 1;
     downlinkMat.uniforms.uFadeMs.value = fadeMs;
     planeMat.uniforms.uHealthy.value = aecHealthy ? 1 : 0;
     conduitMat.uniforms.uLoss.value = Math.min(0.45, Math.max(0.02, lossPct / 12));
     conduitMat.uniforms.uFec.value = fecEnabled ? 1 : 0;
     housingMat.uniforms.uCut.value = state.cutaway ? 1 : 0;
-    downlinkMat.uniforms.uColor.value.set(mode === 'cascaded' ? '#e58f3c' : '#e9b45c');
-    uplinkMat.uniforms.uSpeed.value = mode === 'cascaded' ? 1.3 : 2.4;
-    downlinkMat.uniforms.uSpeed.value = mode === 'cascaded' ? 1.3 : 2.4;
+    downlinkMat.uniforms.uColor.value.set(mode === 'cascaded' ? '#26a9e0' : '#28dcff');
+    uplinkMat.uniforms.uSpeed.value = mode === 'cascaded' ? 1.4 : 2.5;
+    downlinkMat.uniforms.uSpeed.value = mode === 'cascaded' ? 1.4 : 2.5;
     matCore.emissive.set(aecHealthy ? '#3ee6c4' : '#ff5a4e');
     writePackets(state.packetStatuses);
+  };
+
+  const setActivityState = (phase: DuplexActivityPhaseId, phaseElapsedSec: number): void => {
+    activityPhase = phase;
+    activityPhaseElapsedSec = phaseElapsedSec;
   };
 
   const triggerBargeIn = (): void => {
     bargeAge = 0;
   };
 
-  const pickables: THREE.Object3D[] = [core, halo, ringInner, ringMiddle, ringOuter, plane, micBody, micGrille, cabinet, housing, packets];
+  const callerPickSet = new Set<THREE.Object3D>([micBody, micGrille, ...livingActors.callerPickables]);
+  const aiPickSet = new Set<THREE.Object3D>([cabinet, ...livingActors.aiPickables]);
+  const pickables: THREE.Object3D[] = [
+    core,
+    halo,
+    ringInner,
+    ringMiddle,
+    ringOuter,
+    plane,
+    micBody,
+    micGrille,
+    cabinet,
+    housing,
+    packets,
+    ...livingActors.callerPickables,
+    ...livingActors.aiPickables,
+  ];
   const pick = (raycaster: THREE.Raycaster): StudioPickId => {
     const hits = raycaster.intersectObjects(pickables, false);
     for (const h of hits) {
       const o = h.object;
-      if (o === micBody || o === micGrille) return 'mic';
-      if (o === cabinet) return 'speaker';
+      if (callerPickSet.has(o)) return 'mic';
+      if (aiPickSet.has(o)) return 'speaker';
       if (o === housing || o === packets) return 'buffer';
       return 'iris';
     }
@@ -902,25 +953,37 @@ export function populateAcousticStudio(
     bargeAge += dt;
     cascadeReach += (cascadeReachTarget - cascadeReach) * (1 - Math.exp(-4 * dt));
 
+    const choreo = livingActors.update(dt, elapsed, activityPhase, activityPhaseElapsedSec, aecHealthy);
+
     const pulseT = bargeAge / 0.6;
-    uplinkMat.uniforms.uPulseX.value = pulseT <= 1.25 ? uplinkX0 + 0.3 + pulseT * (0 - uplinkX0 - 0.3) : -99;
-    uplinkMat.uniforms.uPulseAmp.value = pulseT <= 1.25 ? 1.5 : 0;
+    const bargePhaseActive = activityPhase === 'barge_in';
+    const syntheticPulseT = bargePhaseActive ? (activityPhaseElapsedSec % 1.85) / 0.6 : 9;
+    const activePulseT = Math.min(pulseT, syntheticPulseT);
+    uplinkMat.uniforms.uPulseX.value = activePulseT <= 1.25 ? uplinkX0 + 0.25 + activePulseT * (0 - uplinkX0 - 0.25) : -99;
+    uplinkMat.uniforms.uPulseAmp.value = activePulseT <= 1.25 ? 1.55 : 0;
+
     const sinceTrip = bargeAge - 0.6;
-    const bargeMix = sinceTrip < 0 ? 0 : sinceTrip < 3.4 ? Math.min(1, sinceTrip / 0.12) : Math.max(0, 1 - (sinceTrip - 3.4) / 1.4);
+    const impulseBargeMix = sinceTrip < 0 ? 0 : sinceTrip < 3.4 ? Math.min(1, sinceTrip / 0.12) : Math.max(0, 1 - (sinceTrip - 3.4) / 1.4);
+    const bargeMix = Math.max(impulseBargeMix, choreo.aiStreamCutMix);
     downlinkMat.uniforms.uBarge.value = bargeMix;
-    const flash = sinceTrip < 0 ? 0 : Math.exp(-sinceTrip * 2.2);
+
+    const impulseFlash = sinceTrip < 0 ? 0 : Math.exp(-sinceTrip * 2.2);
+    const flash = Math.max(impulseFlash, choreo.bargeShieldPulse * 0.85);
     planeMat.uniforms.uFlash.value = flash;
-    planeMat.uniforms.uVadOpen.value = 0.45 + 0.55 * flash;
-    matCore.emissiveIntensity = 2.2 + flash * 4.0;
+    planeMat.uniforms.uVadOpen.value = 0.45 + 0.55 * Math.max(flash, choreo.aecHaloPulse * 0.65);
+    matCore.emissiveIntensity = 2.2 + flash * 3.8 + (activityPhase === 'echo_clean' ? 1.4 : 0);
 
     for (const m of [uplinkMat, downlinkMat]) m.uniforms.uTime.value = elapsed;
-    downlinkMat.uniforms.uAmp.value = 0.24;
+    uplinkMat.uniforms.uAmp.value = 0.08 + choreo.callerWaveGain * 0.16;
+    uplinkMat.uniforms.uOpacity.value = Math.min(0.96, 0.25 + choreo.callerWaveGain * 0.68);
+    downlinkMat.uniforms.uAmp.value = 0.08 + choreo.aiWaveGain * 0.17;
+    downlinkMat.uniforms.uOpacity.value = Math.min(0.96, 0.25 + choreo.aiWaveGain * 0.68);
     downlinkMat.uniforms.uX1.value = downX1 + (downX0 - downX1) * cascadeReach;
     planeMat.uniforms.uTime.value = elapsed;
     lobeMat.uniforms.uTime.value = elapsed;
-    lobeMat.uniforms.uIntensity.value = 0.55 + (pulseT <= 1.25 ? 0.6 : 0);
+    lobeMat.uniforms.uIntensity.value = 0.45 + choreo.callerWaveGain * 0.55;
     haloMat.uniforms.uTime.value = elapsed;
-    haloMat.uniforms.uIntensity.value = 0.7 + flash * 1.2;
+    haloMat.uniforms.uIntensity.value = 0.65 + flash * 1.15 + choreo.aecHaloPulse * 0.6;
     conduitMat.uniforms.uTime.value = elapsed * (mode === 'cascaded' ? 0.6 : 1);
 
     // Gimbal articulation
@@ -942,7 +1005,7 @@ export function populateAcousticStudio(
     }
     blades.instanceMatrix.needsUpdate = true;
 
-    // Mel spectrum: uplink bank energised by speech pulse, downlink collapses on barge-in
+    // Mel spectrum: left bank golden (Human Caller), right bank cyan (AI Voice Host)
     for (let b = 0; b < 2; b++) {
       for (let i = 0; i < melPerBank; i++) {
         const idx = b * melPerBank + i;
@@ -953,14 +1016,25 @@ export function populateAcousticStudio(
           0.2 * Math.exp(-Math.pow((f - 0.72) * 8, 2));
         const wobble = 0.5 + 0.5 * Math.sin(elapsed * (2.2 + f * 5) + i * 0.9 + b * 2.1);
         let h = 0.12 + formant * 0.75 * (0.55 + 0.45 * wobble);
-        if (b === 0) h *= 0.7 + (pulseT <= 1.25 ? 0.7 : 0);
-        else h *= Math.max(0.08, 1 - bargeMix * 0.92) * (mode === 'cascaded' ? cascadeReach : 1);
+        if (b === 0) {
+          h *= 0.45 + choreo.callerWaveGain * 0.85;
+        } else {
+          h *= Math.max(0.1, (0.35 + choreo.aiWaveGain * 0.8) * (1 - bargeMix * 0.85)) * (mode === 'cascaded' ? cascadeReach : 1);
+        }
         const pos = melPos[idx];
         p3.set(pos.x, 0.18, pos.z);
         s3.set(1, Math.max(0.08, h * 1.55), 1);
         m4.compose(p3, q.identity(), s3);
         mel.setMatrixAt(idx, m4);
-        tmpColor.set(b === 0 ? '#1fc8ee' : mode === 'cascaded' ? '#e58f3c' : '#e9b45c').multiplyScalar(0.55 + h * 0.6);
+        const bankHex =
+          activityPhase === 'echo_clean'
+            ? '#34d399'
+            : b === 0
+              ? '#f6be4f'
+              : mode === 'cascaded'
+                ? '#38bdf8'
+                : '#28dcff';
+        tmpColor.set(bankHex).multiplyScalar(0.55 + h * 0.6);
         mel.setColorAt(idx, tmpColor);
       }
     }
@@ -986,6 +1060,7 @@ export function populateAcousticStudio(
   return {
     pickables,
     applyState,
+    setActivityState,
     triggerBargeIn,
     pick,
     update,

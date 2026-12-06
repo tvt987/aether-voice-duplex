@@ -19,6 +19,7 @@ import { matchStudioShortcut } from './utils/studioMotion';
 
 const AcousticStudioStage = lazy(() => import('./components/AcousticStudioStage'));
 const DeepWorkbench = lazy(() => import('./components/DeepWorkbench'));
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 const DEEP_TABS: readonly DeepLabTab[] = ['WATERFALL', 'NETEQ', 'EOQ', 'EDGE', 'SLA'];
 
@@ -358,6 +359,9 @@ export const App: React.FC = () => {
         </div>
 
         <div className="masthead-actions">
+          <Suspense fallback={null}>
+            <ProjectDocsDrawer locale={locale} />
+          </Suspense>
           <div className="locale-toggle" role="group" aria-label="Language Switcher">
             <button
               type="button"
