@@ -33,12 +33,38 @@ export interface RenderTierProfile {
   readonly vendorString: string;
   readonly maxDpr: number;
   readonly shadowMapSize: number;
+  readonly shadowMapType: THREE.ShadowMapType;
   readonly minFrameIntervalMs: number;
   readonly shadowAutoUpdate: boolean;
 }
 
 const SOFTWARE_GPU_PATTERN =
   /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
+
+const INTEGRATED_GPU_PATTERN =
+  /intel|uhd|iris|radeon(?:\(tm\))?\s+(?:graphics|vega)|vega\s+\d|mali|adreno|powervr/i;
+
+export function isIntegratedGpuRenderer(rendererString: string): boolean {
+  return INTEGRATED_GPU_PATTERN.test(rendererString || '');
+}
+
+export function shouldEnableLazyBloom(
+  tier: RenderTier,
+  rendererString: string,
+): boolean {
+  if (tier !== 'high-gpu') return false;
+  if (!rendererString || rendererString === 'unknown') return false;
+  if (SOFTWARE_GPU_PATTERN.test(rendererString)) return false;
+  if (isIntegratedGpuRenderer(rendererString)) return false;
+  return true;
+}
+
+interface LazyPostProcessor {
+  render(): void;
+  setSize(width: number, height: number): void;
+  setPixelRatio(dpr: number): void;
+  dispose(): void;
+}
 
 export function detectRenderTier(
   gl: WebGLRenderingContext | WebGL2RenderingContext | null,
@@ -76,7 +102,8 @@ export function detectRenderTier(
       rendererString,
       vendorString,
       maxDpr: 1.0, // Rule 9: sharp 1.0 DPR on SwiftShader
-      shadowMapSize: 512, // Squad 11F Section 0: 512px PCFShadowMap SW
+      shadowMapSize: 512, // Wave 19F: 512px BasicShadowMap on SwiftShader
+      shadowMapType: THREE.BasicShadowMap,
       minFrameIntervalMs: 145, // Rule 9 & 11: clean 145ms yield
       shadowAutoUpdate: false,
     };
@@ -87,7 +114,8 @@ export function detectRenderTier(
     rendererString,
     vendorString,
     maxDpr: 2,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024, // Wave 19F: clamped <= 1024 on discrete GPU for sub-16ms frames
+    shadowMapType: THREE.PCFSoftShadowMap,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: true,
   };
@@ -139,11 +167,24 @@ function countGeometryTriangles(geo: THREE.BufferGeometry): number {
   return pos ? Math.floor(pos.count / 3) : 0;
 }
 
+const LOS_CAM_POS = new THREE.Vector3();
+const LOS_RIGHT = new THREE.Vector3();
+const LOS_UP = new THREE.Vector3();
+const LOS_DIR = new THREE.Vector3();
+const LOS_TARGETS: readonly THREE.Vector3[] = [
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+];
+
 /**
  * Rule 13: 5-Ray Hero Frustum Line-of-Sight Stencil.
  * Casts rays from camera to [center, center +/- 0.35*R*right, center +/- 0.35*R*up],
  * ignoring transparent/additive overlays (opacity < 0.5) and hit-proxies, verifying
  * >= 4/5 rays reach the declared hero bounding sphere without opaque wall occlusion.
+ * Uses pre-allocated module scratch vectors (0 per-call heap allocations).
  */
 export function computeHeroLineOfSight(
   scene: THREE.Scene,
@@ -153,18 +194,16 @@ export function computeHeroLineOfSight(
   raycaster: THREE.Raycaster,
 ): { ratio: number; clear: boolean } {
   camera.updateMatrixWorld(true);
-  const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  LOS_CAM_POS.setFromMatrixPosition(camera.matrixWorld);
+  LOS_RIGHT.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  LOS_UP.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
   const offset = Math.max(0.25, heroRadius * 0.35);
 
-  const targets = [
-    heroAnchor.clone(),
-    heroAnchor.clone().addScaledVector(right, offset),
-    heroAnchor.clone().addScaledVector(right, -offset),
-    heroAnchor.clone().addScaledVector(up, offset),
-    heroAnchor.clone().addScaledVector(up, -offset),
-  ];
+  LOS_TARGETS[0].copy(heroAnchor);
+  LOS_TARGETS[1].copy(heroAnchor).addScaledVector(LOS_RIGHT, offset);
+  LOS_TARGETS[2].copy(heroAnchor).addScaledVector(LOS_RIGHT, -offset);
+  LOS_TARGETS[3].copy(heroAnchor).addScaledVector(LOS_UP, offset);
+  LOS_TARGETS[4].copy(heroAnchor).addScaledVector(LOS_UP, -offset);
 
   const isMeshVisibleInHierarchy = (obj: THREE.Object3D): boolean => {
     let cur: THREE.Object3D | null = obj;
@@ -176,17 +215,17 @@ export function computeHeroLineOfSight(
   };
 
   let clearHits = 0;
-  const dir = new THREE.Vector3();
 
-  for (const pt of targets) {
-    dir.subVectors(pt, camPos);
-    const targetDist = dir.length();
+  for (let tIdx = 0; tIdx < LOS_TARGETS.length; tIdx += 1) {
+    const pt = LOS_TARGETS[tIdx];
+    LOS_DIR.subVectors(pt, LOS_CAM_POS);
+    const targetDist = LOS_DIR.length();
     if (targetDist <= 1e-4) {
       clearHits += 1;
       continue;
     }
-    dir.divideScalar(targetDist);
-    raycaster.set(camPos, dir);
+    LOS_DIR.divideScalar(targetDist);
+    raycaster.set(LOS_CAM_POS, LOS_DIR);
     raycaster.near = 0.05;
     raycaster.far = targetDist + heroRadius * 1.6;
 
@@ -224,7 +263,7 @@ export function computeHeroLineOfSight(
     }
   }
 
-  const ratio = Number((clearHits / targets.length).toFixed(2));
+  const ratio = Number((clearHits / LOS_TARGETS.length).toFixed(2));
   return { ratio, clear: clearHits >= 4 };
 }
 
@@ -319,6 +358,7 @@ export interface StudioStageRuntimeOptions {
   readonly heroRadius?: number;
   readonly swiftshaderMinFrameIntervalMs?: number;
   readonly swiftshaderMaxDpr?: number;
+  readonly enableDiscreteBloom?: boolean;
   readonly onTelemetrySample?: (fpsClamped: number, cpuMs: number, tier: RenderTier) => void;
   readonly onResize?: (width: number, height: number, dpr: number) => void;
 }
@@ -368,12 +408,17 @@ export class StudioStageRuntime {
   private isDisposed = false;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
-  // Wave 15 v2: Real-GPU Adaptive Smoothness
+  // Wave 15 v2 + Wave 19F: Real-GPU Adaptive Smoothness & Lazy Discrete Bloom
   private hwDprScale = 1.0;
   private isModalPaused = false;
   private resizeRafId: number | null = null;
   private scrollingUntilMs = 0;
   private hwSlowStreak = 0;
+  private postProcessor: LazyPostProcessor | null = null;
+  private postProcessorDisabled = false;
+  private lastViewportWidth = 1024;
+  private lastViewportHeight = 640;
+  private lastEffectiveDpr = 1.0;
 
   public constructor(options: StudioStageRuntimeOptions) {
     this.container = options.container;
@@ -407,11 +452,8 @@ export class StudioStageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
+    this.renderer.shadowMap.type = this.tierProfile.shadowMapType;
+    this.renderer.shadowMap.autoUpdate = this.tierProfile.shadowAutoUpdate;
     this.renderer.shadowMap.needsUpdate = true;
 
     const canvas = this.renderer.domElement;
@@ -424,6 +466,47 @@ export class StudioStageRuntime {
 
     this.resize();
     this.attachLifecycleObservers();
+
+    if (
+      options.enableDiscreteBloom &&
+      shouldEnableLazyBloom(this.activeTier, this.tierProfile.rendererString)
+    ) {
+      void this.hydrateDiscreteBloom();
+    }
+  }
+
+  private async hydrateDiscreteBloom(): Promise<void> {
+    try {
+      const [
+        { EffectComposer },
+        { RenderPass },
+        { UnrealBloomPass },
+        { OutputPass },
+      ] = await Promise.all([
+        import('three/examples/jsm/postprocessing/EffectComposer.js'),
+        import('three/examples/jsm/postprocessing/RenderPass.js'),
+        import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+        import('three/examples/jsm/postprocessing/OutputPass.js'),
+      ]);
+      if (this.isDisposed || this.postProcessorDisabled) return;
+
+      const composer = new EffectComposer(this.renderer);
+      composer.setPixelRatio(this.lastEffectiveDpr);
+      composer.setSize(this.lastViewportWidth, this.lastViewportHeight);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(this.lastViewportWidth, this.lastViewportHeight),
+        0.22,
+        0.35,
+        0.92,
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+      this.postProcessor = composer;
+    } catch {
+      // Fallback cleanly to direct WebGLRenderer pass
+      this.postProcessor = null;
+    }
   }
 
   public get renderTier(): RenderTier {
@@ -450,9 +533,16 @@ export class StudioStageRuntime {
       this.activeTier === 'high-gpu'
         ? Math.max(0.85, Math.min(dpr, this.isIntegratedHardwareGpu() ? 1.25 : 1.5) * this.hwDprScale)
         : dpr;
+    this.lastViewportWidth = width;
+    this.lastViewportHeight = height;
+    this.lastEffectiveDpr = effectiveDpr;
     this.renderer.setPixelRatio(effectiveDpr);
     // Squad 11F Section 0: setSize(w, h, false) preserves responsive CSS 100% fill
     this.renderer.setSize(width, height, false);
+    if (this.postProcessor) {
+      this.postProcessor.setPixelRatio(effectiveDpr);
+      this.postProcessor.setSize(width, height);
+    }
     this.invalidateShadows();
 
     this.camera.aspect = width / height;
@@ -502,9 +592,7 @@ export class StudioStageRuntime {
   }
 
   private isIntegratedHardwareGpu(): boolean {
-    return /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i.test(
-      this.tierProfile.rendererString || '',
-    );
+    return isIntegratedGpuRenderer(this.tierProfile.rendererString || '');
   }
 
   private readonly handleModalPause = (ev: Event): void => {
@@ -519,10 +607,10 @@ export class StudioStageRuntime {
   private stepDownHardwareQuality(): void {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
-    const selfAny = this as unknown as { postProcessor?: { dispose(): void } | null };
-    if (selfAny.postProcessor) {
-      selfAny.postProcessor.dispose();
-      selfAny.postProcessor = null;
+    this.postProcessorDisabled = true;
+    if (this.postProcessor) {
+      this.postProcessor.dispose();
+      this.postProcessor = null;
       return;
     }
     const nextScale = this.hwDprScale > 0.86 ? 0.85 : this.hwDprScale > 0.73 ? 0.72 : this.hwDprScale;
@@ -652,7 +740,11 @@ export class StudioStageRuntime {
     const wasShadowRebake =
       this.activeTier === 'balanced-swiftshader' && this.renderer.shadowMap.needsUpdate;
     const t0 = performance.now();
-    this.renderer.render(this.scene, this.camera);
+    if (this.postProcessor) {
+      this.postProcessor.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     const cpuWorkMs = Math.max(0.4, performance.now() - t0);
 
     // WebGL2 fenceSync insertion on SwiftShader
@@ -722,6 +814,12 @@ export class StudioStageRuntime {
     this.resizeObserver = null;
     this.intersectionObserver?.disconnect();
     this.intersectionObserver = null;
+
+    this.postProcessorDisabled = true;
+    if (this.postProcessor) {
+      this.postProcessor.dispose();
+      this.postProcessor = null;
+    }
 
     this.registry.disposeAll();
 

@@ -1,5 +1,12 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import type { DuplexAudioSynthesizer } from './audio/duplexAudioSynth';
+import React, {
+  Suspense,
+  lazy,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import type { DeepLabTab } from './components/DeepWorkbench';
 import { StudioSkeleton } from './components/StudioSkeleton';
 import {
@@ -68,22 +75,22 @@ export const App: React.FC = () => {
   const [gpuTier, setGpuTier] = useState<GpuTierId>('h100_80gb');
   const [utilizationTargetPct, setUtilizationTargetPct] = useState<number>(72);
 
-  // Interactive 3D & Web Audio State
+  // Interactive 3D State
   const [isScenePaused, setIsScenePaused] = useState<boolean>(false);
   const [cameraResetSeq, setCameraResetSeq] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [bargeInNonce, setBargeInNonce] = useState<number>(0);
-  const [audioEnabled, setAudioEnabled] = useState<boolean>(false);
   const [copyFeedback, setCopyFeedback] = useState<string>('');
 
-  const synthRef = useRef<DuplexAudioSynthesizer | null>(null);
   const t = TRANSLATIONS[locale];
   const isVi = locale === 'vi';
 
-  // Rule 5: Strictly defer workbench-deep chunk +240ms after initial hero paint (<= 4 eager T=0 JS chunks!)
+  // Strictly defer workbench-deep chunk +240ms after initial hero paint
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDeferWorkbenchReady(true);
+      startTransition(() => {
+        setDeferWorkbenchReady(true);
+      });
     }, 240);
     return () => window.clearTimeout(timer);
   }, []);
@@ -94,7 +101,7 @@ export const App: React.FC = () => {
       if (!action) return;
       switch (action.type) {
         case 'tab':
-          setActiveDeepTab(DEEP_TABS[action.index]);
+          startTransition(() => setActiveDeepTab(DEEP_TABS[action.index]));
           break;
         case 'togglePlay':
           ev.preventDefault();
@@ -106,7 +113,7 @@ export const App: React.FC = () => {
           setCameraResetSeq((n) => n + 1);
           break;
         case 'toggleLocale':
-          setLocale((prev) => (prev === 'en' ? 'vi' : 'en'));
+          startTransition(() => setLocale((prev) => (prev === 'en' ? 'vi' : 'en')));
           break;
         case 'toggleShortcuts':
           setShowShortcuts((prev) => !prev);
@@ -120,72 +127,24 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (synthRef.current) {
-        synthRef.current.dispose();
-        synthRef.current = null;
-      }
-    };
-  }, []);
-
-  const waterfall = useMemo(
-    () =>
-      simulateLatencyWaterfall({
-        mode,
-        jitter_ms: jitterMs,
-        network_rtt_ms: networkRttMs,
-        packet_loss_pct: packetLossPct,
-        opus_fec_enabled: opusFecEnabled,
-        model_load_factor: modelLoadFactor,
-      }),
-    [mode, jitterMs, networkRttMs, packetLossPct, opusFecEnabled, modelLoadFactor],
-  );
-
-  const bargeIn = useMemo(
-    () =>
-      simulateBargeIn({
-        pipeline_mode: mode,
-        vad_window_ms: vadWindowMs,
-        fade_out_ramp_ms: fadeOutRampMs,
-        speech_energy_dbfs: speechEnergyDbfs,
-        ai_playback_dbfs: aiPlaybackDbfs,
-        aec_erle_db: aecErleDb,
-        vad_threshold_dbfs: vadThresholdDbfs,
-      }),
-    [mode, vadWindowMs, fadeOutRampMs, speechEnergyDbfs, aiPlaybackDbfs, aecErleDb, vadThresholdDbfs],
-  );
-
-  const jitterSim = useMemo(
-    () =>
-      simulateWebRtcJitter({
-        jitter_ms: jitterMs,
-        packet_loss_pct: packetLossPct,
-        burst_ratio: burstRatio,
-        opus_fec_enabled: opusFecEnabled,
-        frame_duration_ms: 20,
-        network_rtt_ms: networkRttMs,
-      }),
-    [jitterMs, packetLossPct, burstRatio, opusFecEnabled, networkRttMs],
-  );
-
-  const slaAudit = useMemo(
-    () =>
-      evaluateSlaGate({
-        mode,
-        jitter_ms: jitterMs,
-        network_rtt_ms: networkRttMs,
-        packet_loss_pct: packetLossPct,
-        burst_ratio: burstRatio,
-        opus_fec_enabled: opusFecEnabled,
-        model_load_factor: modelLoadFactor,
-        vad_window_ms: vadWindowMs,
-        fade_out_ramp_ms: fadeOutRampMs,
-        speech_energy_dbfs: speechEnergyDbfs,
-        ai_playback_dbfs: aiPlaybackDbfs,
-        aec_erle_db: aecErleDb,
-        vad_threshold_dbfs: vadThresholdDbfs,
-      }),
+  // Wave 19F INP Hardening: keep urgent slider thumbs immediate while deferring
+  // coupled AEC / VAD / WebRTC NetEQ / ITU-T G.107 SLA matrix computations (<16ms INP)
+  const rawDspParams = useMemo(
+    () => ({
+      mode,
+      jitterMs,
+      networkRttMs,
+      packetLossPct,
+      burstRatio,
+      opusFecEnabled,
+      modelLoadFactor,
+      vadWindowMs,
+      fadeOutRampMs,
+      aecErleDb,
+      speechEnergyDbfs,
+      aiPlaybackDbfs,
+      vadThresholdDbfs,
+    }),
     [
       mode,
       jitterMs,
@@ -196,51 +155,116 @@ export const App: React.FC = () => {
       modelLoadFactor,
       vadWindowMs,
       fadeOutRampMs,
+      aecErleDb,
       speechEnergyDbfs,
       aiPlaybackDbfs,
-      aecErleDb,
       vadThresholdDbfs,
     ],
   );
+  const deferredDsp = useDeferredValue(rawDspParams);
 
-  const handleToggleAudio = async (): Promise<void> => {
-    if (audioEnabled && synthRef.current) {
-      synthRef.current.stop();
-      setAudioEnabled(false);
-      return;
-    }
-    if (!synthRef.current) {
-      const mod = await import('./audio/duplexAudioSynth');
-      synthRef.current = new mod.DuplexAudioSynthesizer();
-    }
-    const started = synthRef.current.start();
-    setAudioEnabled(started);
-  };
+  const waterfall = useMemo(
+    () =>
+      simulateLatencyWaterfall({
+        mode: deferredDsp.mode,
+        jitter_ms: deferredDsp.jitterMs,
+        network_rtt_ms: deferredDsp.networkRttMs,
+        packet_loss_pct: deferredDsp.packetLossPct,
+        opus_fec_enabled: deferredDsp.opusFecEnabled,
+        model_load_factor: deferredDsp.modelLoadFactor,
+      }),
+    [
+      deferredDsp.mode,
+      deferredDsp.jitterMs,
+      deferredDsp.networkRttMs,
+      deferredDsp.packetLossPct,
+      deferredDsp.opusFecEnabled,
+      deferredDsp.modelLoadFactor,
+    ],
+  );
+
+  const bargeIn = useMemo(
+    () =>
+      simulateBargeIn({
+        pipeline_mode: deferredDsp.mode,
+        vad_window_ms: deferredDsp.vadWindowMs,
+        fade_out_ramp_ms: deferredDsp.fadeOutRampMs,
+        speech_energy_dbfs: deferredDsp.speechEnergyDbfs,
+        ai_playback_dbfs: deferredDsp.aiPlaybackDbfs,
+        aec_erle_db: deferredDsp.aecErleDb,
+        vad_threshold_dbfs: deferredDsp.vadThresholdDbfs,
+      }),
+    [
+      deferredDsp.mode,
+      deferredDsp.vadWindowMs,
+      deferredDsp.fadeOutRampMs,
+      deferredDsp.speechEnergyDbfs,
+      deferredDsp.aiPlaybackDbfs,
+      deferredDsp.aecErleDb,
+      deferredDsp.vadThresholdDbfs,
+    ],
+  );
+
+  const jitterSim = useMemo(
+    () =>
+      simulateWebRtcJitter({
+        jitter_ms: deferredDsp.jitterMs,
+        packet_loss_pct: deferredDsp.packetLossPct,
+        burst_ratio: deferredDsp.burstRatio,
+        opus_fec_enabled: deferredDsp.opusFecEnabled,
+        frame_duration_ms: 20,
+        network_rtt_ms: deferredDsp.networkRttMs,
+      }),
+    [
+      deferredDsp.jitterMs,
+      deferredDsp.packetLossPct,
+      deferredDsp.burstRatio,
+      deferredDsp.opusFecEnabled,
+      deferredDsp.networkRttMs,
+    ],
+  );
+
+  const slaAudit = useMemo(
+    () =>
+      evaluateSlaGate({
+        mode: deferredDsp.mode,
+        jitter_ms: deferredDsp.jitterMs,
+        network_rtt_ms: deferredDsp.networkRttMs,
+        packet_loss_pct: deferredDsp.packetLossPct,
+        burst_ratio: deferredDsp.burstRatio,
+        opus_fec_enabled: deferredDsp.opusFecEnabled,
+        model_load_factor: deferredDsp.modelLoadFactor,
+        vad_window_ms: deferredDsp.vadWindowMs,
+        fade_out_ramp_ms: deferredDsp.fadeOutRampMs,
+        speech_energy_dbfs: deferredDsp.speechEnergyDbfs,
+        ai_playback_dbfs: deferredDsp.aiPlaybackDbfs,
+        aec_erle_db: deferredDsp.aecErleDb,
+        vad_threshold_dbfs: deferredDsp.vadThresholdDbfs,
+      }),
+    [deferredDsp],
+  );
 
   const handleFireBargeIn = (): void => {
     setBargeInNonce((n) => n + 1);
-    if (audioEnabled && synthRef.current) {
-      synthRef.current.triggerBargeIn(
-        bargeIn.vad_detection_ms,
-        bargeIn.buffer_flush_ms,
-        bargeIn.fade_out_ramp_ms,
-      );
-    }
   };
 
   const handleToggleCutaway = (): void => {
-    setCutaway((prev) => {
-      const next = !prev;
-      setCameraPreset(next ? 'CUTAWAY' : 'HERO');
-      return next;
+    startTransition(() => {
+      setCutaway((prev) => {
+        const next = !prev;
+        setCameraPreset(next ? 'CUTAWAY' : 'HERO');
+        return next;
+      });
     });
   };
 
   const handleSelectCameraPreset = (preset: StudioCameraPreset): void => {
-    if (preset !== 'CUTAWAY') {
-      setCutaway(false);
-    }
-    setCameraPreset(preset);
+    startTransition(() => {
+      if (preset !== 'CUTAWAY') {
+        setCutaway(false);
+      }
+      setCameraPreset(preset);
+    });
   };
 
   const handleCopyText = async (label: string, content: string): Promise<void> => {
@@ -266,36 +290,40 @@ export const App: React.FC = () => {
   };
 
   const applySlaPassBaseline = (): void => {
-    setMode('native_s2s');
-    setJitterMs(20);
-    setNetworkRttMs(30);
-    setPacketLossPct(1.0);
-    setBurstRatio(1.3);
-    setOpusFecEnabled(true);
-    setModelLoadFactor(1.0);
-    setVadWindowMs(50);
-    setFadeOutRampMs(80);
-    setAecErleDb(26);
-    setSpeechEnergyDbfs(-18);
-    setCameraPreset('HERO');
-    setCutaway(false);
+    startTransition(() => {
+      setMode('native_s2s');
+      setJitterMs(20);
+      setNetworkRttMs(30);
+      setPacketLossPct(1.0);
+      setBurstRatio(1.3);
+      setOpusFecEnabled(true);
+      setModelLoadFactor(1.0);
+      setVadWindowMs(50);
+      setFadeOutRampMs(80);
+      setAecErleDb(26);
+      setSpeechEnergyDbfs(-18);
+      setCameraPreset('HERO');
+      setCutaway(false);
+    });
   };
 
   const injectCascadedEchoFault = (): void => {
-    setMode('cascaded');
-    setJitterMs(55);
-    setNetworkRttMs(85);
-    setPacketLossPct(6.5);
-    setBurstRatio(1.9);
-    setOpusFecEnabled(false);
-    setModelLoadFactor(1.25);
-    setVadWindowMs(90);
-    setFadeOutRampMs(110);
-    setAecErleDb(10);
-    setCameraPreset('IRIS');
+    startTransition(() => {
+      setMode('cascaded');
+      setJitterMs(55);
+      setNetworkRttMs(85);
+      setPacketLossPct(6.5);
+      setBurstRatio(1.9);
+      setOpusFecEnabled(false);
+      setModelLoadFactor(1.25);
+      setVadWindowMs(90);
+      setFadeOutRampMs(110);
+      setAecErleDb(10);
+      setCameraPreset('IRIS');
+    });
   };
 
-  // Rule 12: Instant anchor jump inside explicit button click handler (zero scroll-trap, zero unpainted void)
+  // Instant anchor jump inside explicit button click handler (zero scroll-trap, zero unpainted void)
   const scrollToDeepWorkbench = (): void => {
     const el = document.getElementById('deep-dsp-workbench');
     if (el) {
@@ -367,7 +395,7 @@ export const App: React.FC = () => {
               type="button"
               className={`locale-btn ${locale === 'en' ? 'active' : ''}`}
               aria-pressed={locale === 'en'}
-              onClick={() => setLocale('en')}
+              onClick={() => startTransition(() => setLocale('en'))}
             >
               EN
             </button>
@@ -375,7 +403,7 @@ export const App: React.FC = () => {
               type="button"
               className={`locale-btn ${locale === 'vi' ? 'active' : ''}`}
               aria-pressed={locale === 'vi'}
-              onClick={() => setLocale('vi')}
+              onClick={() => startTransition(() => setLocale('vi'))}
             >
               VI
             </button>
@@ -399,19 +427,23 @@ export const App: React.FC = () => {
           <AcousticStudioStage
             locale={locale}
             lighting={lighting}
-            onToggleLighting={() => setLighting((prev) => (prev === 'walnut' ? 'obsidian' : 'walnut'))}
+            onToggleLighting={() =>
+              startTransition(() => setLighting((prev) => (prev === 'walnut' ? 'obsidian' : 'walnut')))
+            }
             cutaway={cutaway}
             onToggleCutaway={handleToggleCutaway}
             cameraPreset={cameraPreset}
             onSelectCameraPreset={handleSelectCameraPreset}
             mode={mode}
             onSelectMode={(nextMode) => {
-              setMode(nextMode);
-              setCutaway(false);
-              setCameraPreset(nextMode === 'cascaded' ? 'IRIS' : 'HERO');
+              startTransition(() => {
+                setMode(nextMode);
+                setCutaway(false);
+                setCameraPreset(nextMode === 'cascaded' ? 'IRIS' : 'HERO');
+              });
             }}
             opusFecEnabled={opusFecEnabled}
-            onToggleOpusFec={() => setOpusFecEnabled((v) => !v)}
+            onToggleOpusFec={() => startTransition(() => setOpusFecEnabled((v) => !v))}
             bargeIn={bargeIn}
             jitterSim={jitterSim}
             p50Ms={waterfall.active.p50_e2e_ms}
@@ -422,8 +454,6 @@ export const App: React.FC = () => {
             packetLossPct={packetLossPct}
             bargeInNonce={bargeInNonce}
             onFireBargeIn={handleFireBargeIn}
-            audioEnabled={audioEnabled}
-            onToggleAudio={() => void handleToggleAudio()}
             isPaused={isScenePaused}
             onTogglePause={() => setIsScenePaused((prev) => !prev)}
             resetSeq={cameraResetSeq}
@@ -622,7 +652,7 @@ export const App: React.FC = () => {
             locale={locale}
             t={t}
             activeTab={activeDeepTab}
-            onSelectTab={setActiveDeepTab}
+            onSelectTab={(tab) => startTransition(() => setActiveDeepTab(tab))}
             mode={mode}
             waterfall={waterfall}
             bargeIn={bargeIn}
@@ -648,17 +678,17 @@ export const App: React.FC = () => {
             onSetPacketLossPct={setPacketLossPct}
             onSetBurstRatio={setBurstRatio}
             onSetNetworkRttMs={setNetworkRttMs}
-            onToggleOpusFec={() => setOpusFecEnabled((v) => !v)}
+            onToggleOpusFec={() => startTransition(() => setOpusFecEnabled((v) => !v))}
             onApplyBaseline={applySlaPassBaseline}
             onInjectFault={injectCascadedEchoFault}
-            onSetCallerRegion={setCallerRegion}
-            onSetSfuRegion={setSfuRegion}
-            onSetIceTransport={setIceTransport}
+            onSetCallerRegion={(r) => startTransition(() => setCallerRegion(r))}
+            onSetSfuRegion={(r) => startTransition(() => setSfuRegion(r))}
+            onSetIceTransport={(m) => startTransition(() => setIceTransport(m))}
             onSetTurnFallbackPct={setTurnFallbackPct}
-            onTogglePstnSip={() => setPstnSipEnabled((v) => !v)}
-            onSetSipCodec={setSipCodec}
+            onTogglePstnSip={() => startTransition(() => setPstnSipEnabled((v) => !v))}
+            onSetSipCodec={(c) => startTransition(() => setSipCodec(c))}
             onSetConcurrentCalls={setConcurrentCalls}
-            onSetGpuTier={setGpuTier}
+            onSetGpuTier={(g) => startTransition(() => setGpuTier(g))}
             onSetUtilizationTargetPct={setUtilizationTargetPct}
             onCopyText={(label, content) => void handleCopyText(label, content)}
             onDownloadFile={handleDownloadFile}

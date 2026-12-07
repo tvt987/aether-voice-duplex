@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { startTransition, useDeferredValue, useMemo, useState } from 'react';
 import {
   type BargeInResponse,
   type EdgeRegionId,
@@ -153,9 +153,14 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = (props) => {
   const [echoThreshold, setEchoThreshold] = useState<number>(0.7);
   const [lehmerSeedInput, setLehmerSeedInput] = useState<number>(1337);
 
+  const deferredLastTts = useDeferredValue(lastTtsText);
+  const deferredSttCandidate = useDeferredValue(sttCandidate);
+  const deferredEchoThreshold = useDeferredValue(echoThreshold);
+  const deferredLehmerSeed = useDeferredValue(lehmerSeedInput);
+
   const echoEval = useMemo(() => {
-    const jaccard = jaccardSimilarity(sttCandidate, lastTtsText);
-    const rejected = isEchoTranscript(sttCandidate, lastTtsText, echoThreshold);
+    const jaccard = jaccardSimilarity(deferredSttCandidate, deferredLastTts);
+    const rejected = isEchoTranscript(deferredSttCandidate, deferredLastTts, deferredEchoThreshold);
     const embed16 = (txt: string): number[] => {
       const vec = new Array<number>(16).fill(0);
       const norm = txt.toLowerCase();
@@ -165,15 +170,15 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = (props) => {
       }
       return vec;
     };
-    const cosine = cosineSimilarity(embed16(sttCandidate), embed16(lastTtsText));
+    const cosine = cosineSimilarity(embed16(deferredSttCandidate), embed16(deferredLastTts));
     return { jaccard, cosine, rejected };
-  }, [sttCandidate, lastTtsText, echoThreshold]);
+  }, [deferredSttCandidate, deferredLastTts, deferredEchoThreshold]);
 
   const paritySummary = useMemo(() => {
     const nativeBudget = mouthToEarBudget(NATIVE_S2S_STAGES, 300);
     const cascadedBudget = mouthToEarBudget(CASCADED_ASR_LLM_TTS_STAGES, 300);
     const ratio = latencyRatio(cascadedBudget.totalMs, nativeBudget.totalMs);
-    const trace = netEqTrace(lehmerSeedInput, 40, 20, 0.03, 0.08);
+    const trace = netEqTrace(deferredLehmerSeed, 40, 20, 0.03, 0.08);
     const sampleFrames = [
       -52, -50, -31, -29, -27, -26, -28, -30, -33, -38,
       -45, -46, -48, -49, -50, -51, -52, -52, -53, -53,
@@ -186,7 +191,7 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = (props) => {
       hangoverFrames: 8,
     });
     return { nativeBudget, cascadedBudget, ratio, trace, vad };
-  }, [lehmerSeedInput]);
+  }, [deferredLehmerSeed]);
 
   const tabs: ReadonlyArray<{ id: DeepLabTab; en: string; vi: string }> = [
     { id: 'WATERFALL', en: '01 // Waterfall, -40dB & Echo Guard', vi: '01 // Thác trễ, -40dB & Lọc vọng' },
@@ -281,8 +286,10 @@ export const DeepWorkbench: React.FC<DeepWorkbenchProps> = (props) => {
                     type="button"
                     className="preset-btn"
                     onClick={() => {
-                      setLastTtsText(s.lastTts);
-                      setSttCandidate(s.stt);
+                      startTransition(() => {
+                        setLastTtsText(s.lastTts);
+                        setSttCandidate(s.stt);
+                      });
                     }}
                   >
                     {isVi ? s.labelVi : s.labelEn}

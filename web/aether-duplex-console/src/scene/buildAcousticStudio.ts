@@ -309,7 +309,8 @@ export function populateAcousticStudio(
   key.position.set(5.2, 8.6, 6.2);
   key.castShadow = true;
   const swTier = !renderer.shadowMap.autoUpdate;
-  key.shadow.mapSize.set(swTier ? 512 : 2048, swTier ? 512 : 2048);
+  const shadowDim = swTier ? 512 : 1024;
+  key.shadow.mapSize.set(shadowDim, shadowDim);
   key.shadow.camera.left = -6.5;
   key.shadow.camera.right = 6.5;
   key.shadow.camera.top = 6.5;

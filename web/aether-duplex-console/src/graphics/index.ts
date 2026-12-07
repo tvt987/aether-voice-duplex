@@ -26,6 +26,8 @@ export {
 
 export {
   detectRenderTier,
+  isIntegratedGpuRenderer,
+  shouldEnableLazyBloom,
   createScratchPool,
   clampDeltaTime,
   computeHeroLineOfSight,

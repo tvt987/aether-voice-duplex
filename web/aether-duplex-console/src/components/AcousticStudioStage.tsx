@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { BargeInResponse, JitterSimResponse, PipelineMode } from '../engines/duplexEngine';
 import {
@@ -11,6 +11,18 @@ import {
   type DuplexActivityPhaseId,
   type DuplexDirectorState,
 } from '../engines/duplexActivityDirector';
+import {
+  GUIDED_TOUR_STOPS,
+  advanceGuidedTour,
+  cancelGuidedTour,
+  createIdleTourState,
+  evaluateGuidedTourPose,
+  getGuidedTourStop,
+  jumpGuidedTourStop,
+  startGuidedTour,
+  type GuidedTourState,
+} from '../engines/studioGuidedTour';
+import { StudioVoiceAudioFoley } from '../engines/studioVoiceAudioFoley';
 import type { Locale } from '../i18n/translations';
 import { StudioStageRuntime, type RenderTier } from '../graphics/studioStageRuntime';
 import {
@@ -47,8 +59,6 @@ export interface AcousticStudioStageProps {
   readonly packetLossPct: number;
   readonly bargeInNonce: number;
   readonly onFireBargeIn: () => void;
-  readonly audioEnabled: boolean;
-  readonly onToggleAudio: () => void;
   readonly isPaused: boolean;
   readonly onTogglePause: () => void;
   readonly resetSeq: number;
@@ -60,11 +70,56 @@ const CAMERA_BUTTONS: ReadonlyArray<{
   en: string;
   vi: string;
 }> = [
-  { id: 'HERO', en: 'Studio Hero', vi: 'Toàn cảnh' },
-  { id: 'IRIS', en: 'VAD Iris', vi: 'Lõi VAD' },
-  { id: 'MEL', en: 'Mel Deck', vi: 'Phổ Mel' },
-  { id: 'TOP', en: 'Top-Down', vi: 'Trên cao' },
+  { id: 'HERO', en: 'Hero', vi: 'Chính' },
+  { id: 'IRIS', en: 'Iris', vi: 'VAD' },
+  { id: 'MEL', en: 'Mel', vi: 'Mel' },
+  { id: 'TOP', en: 'Top', vi: 'Cao' },
 ];
+
+const TourIconSvg: React.FC = () => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+    className="stage-pill-svg"
+  >
+    <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.4" />
+    <path
+      d="M10.8 5.2L9.2 9.2L5.2 10.8L6.8 6.8L10.8 5.2Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const SoundIconSvg: React.FC<{ readonly enabled: boolean }> = ({ enabled }) => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+    className="stage-pill-svg"
+  >
+    <path
+      d="M2.5 6.2H5.2L8.6 3.4V12.6L5.2 9.8H2.5V6.2Z"
+      stroke="currentColor"
+      strokeWidth="1.35"
+      strokeLinejoin="round"
+    />
+    {enabled ? (
+      <>
+        <path d="M10.8 5.6C11.8 6.8 11.8 9.2 10.8 10.4" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+        <path d="M12.8 4C14.3 6 14.3 10 12.8 12" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      </>
+    ) : (
+      <path d="M10.6 5.8L14.2 10.2M14.2 5.8L10.6 10.2" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+    )}
+  </svg>
+);
 
 export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
   locale,
@@ -88,8 +143,6 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
   packetLossPct,
   bargeInNonce,
   onFireBargeIn,
-  audioEnabled,
-  onToggleAudio,
   isPaused,
   onTogglePause,
   resetSeq,
@@ -99,48 +152,86 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
   const fpsSpanRef = useRef<HTMLSpanElement | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
   const studioRef = useRef<AcousticStudioController | null>(null);
+  const foleyRef = useRef<StudioVoiceAudioFoley | null>(null);
 
   const [selectedNode, setSelectedNode] = useState<Exclude<StudioPickId, null>>('iris');
   const [zoomScale, setZoomScale] = useState<number>(1.0);
   const [webglFailed, setWebglFailed] = useState<boolean>(false);
   const [activePhase, setActivePhase] = useState<DuplexActivityPhaseId>('human_speaks');
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
 
   const directorRef = useRef<DuplexDirectorState>(
     createInitialDirectorState('human_speaks', true),
   );
+  const tourRef = useRef<GuidedTourState>(createIdleTourState());
   const orbitRef = useRef({ yaw: 0, pitch: 0 });
   const zoomRef = useRef<number>(1.0);
   zoomRef.current = zoomScale;
 
   const camPosCurrentRef = useRef(new THREE.Vector3(...CAMERA_POSES.HERO.position));
   const camTargetCurrentRef = useRef(new THREE.Vector3(...CAMERA_POSES.HERO.target));
+  const presetScratchPosRef = useRef(new THREE.Vector3());
+  const presetScratchTargetRef = useRef(new THREE.Vector3());
   const presetRef = useRef<StudioCameraPreset>(cameraPreset);
   const pausedRef = useRef<boolean>(isPaused);
   pausedRef.current = isPaused;
 
   const onFireBargeInRef = useRef(onFireBargeIn);
   onFireBargeInRef.current = onFireBargeIn;
+  const bargeInRef = useRef(bargeIn);
+  bargeInRef.current = bargeIn;
 
   const packetStatuses = useMemo<readonly StudioPacketStatus[]>(
     () => jitterSim.timeline.map((f) => f.status as StudioPacketStatus),
     [jitterSim.timeline],
   );
 
+  // Opt-in Procedural Web Audio Abbey-Road Duplex Foley (creates ZERO AudioContext until clicked)
+  useEffect(() => {
+    const foley = new StudioVoiceAudioFoley({ initialPhase: 'human_speaks' });
+    foleyRef.current = foley;
+    return () => {
+      foley.dispose();
+      foleyRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    foleyRef.current?.setExternalPause(isPaused);
+  }, [isPaused]);
+
+  useEffect(() => {
+    foleyRef.current?.setPhase(activePhase, true);
+  }, [activePhase]);
+
+  const stopTourGracefully = (): void => {
+    if (!tourRef.current.active) return;
+    tourRef.current = cancelGuidedTour(tourRef.current);
+    setTourActive(false);
+  };
+
   useEffect(() => {
     presetRef.current = cameraPreset;
     orbitRef.current = { yaw: 0, pitch: 0 };
+    if (tourRef.current.active) {
+      tourRef.current = cancelGuidedTour(tourRef.current);
+      setTourActive(false);
+    }
     const pose = CAMERA_POSES[cameraPreset];
-    const nextPos = new THREE.Vector3(...pose.position);
-    const nextTarget = new THREE.Vector3(...pose.target);
-    camPosCurrentRef.current.lerp(nextPos, 0.72);
-    camTargetCurrentRef.current.lerp(nextTarget, 0.78);
+    presetScratchPosRef.current.set(...pose.position);
+    presetScratchTargetRef.current.set(...pose.target);
+    camPosCurrentRef.current.lerp(presetScratchPosRef.current, 0.72);
+    camTargetCurrentRef.current.lerp(presetScratchTargetRef.current, 0.78);
     runtimeRef.current?.requestImmediateRender();
     runtimeRef.current?.publishTelemetrySnapshot();
   }, [cameraPreset]);
 
   useEffect(() => {
     if (resetSeq > 0) {
+      stopTourGracefully();
       orbitRef.current = { yaw: 0, pitch: 0 };
       setZoomScale(1.0);
       zoomRef.current = 1.0;
@@ -171,6 +262,7 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
         heroRadius: STUDIO_HERO_RADIUS,
         swiftshaderMinFrameIntervalMs: 145,
         swiftshaderMaxDpr: 1.0,
+        enableDiscreteBloom: true,
         onTelemetrySample: (fpsClamped: number, cpuMs: number, tier: RenderTier) => {
           if (!fpsSpanRef.current) return;
           if (pausedRef.current) {
@@ -196,33 +288,78 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
     const desiredPos = new THREE.Vector3();
     const desiredTarget = new THREE.Vector3();
     const offsetVec = new THREE.Vector3();
+    let lastTourWallMs = performance.now();
 
     runtime.start((dt, elapsedSec) => {
+      const nowWallMs = performance.now();
+      const rawElapsedSec = (nowWallMs - lastTourWallMs) * 0.001;
+      lastTourWallMs = nowWallMs;
+      // Ignore long tab-hidden gaps (>1.5s); otherwise track accurate wall-clock on paced SwiftShader
+      const rawWallDt = rawElapsedSec > 1.5 ? 0.016 : Math.max(0, Math.min(0.65, rawElapsedSec));
+
       const activeDt = pausedRef.current ? 0 : dt;
-      const pose = CAMERA_POSES[presetRef.current];
-      desiredTarget.set(pose.target[0], pose.target[1], pose.target[2]);
-      offsetVec.set(
-        pose.position[0] - pose.target[0],
-        pose.position[1] - pose.target[1],
-        pose.position[2] - pose.target[2],
-      );
 
-      if (presetRef.current !== 'TOP') {
-        const horizRadius = Math.hypot(offsetVec.x, offsetVec.z);
-        const baseAzimuth = Math.atan2(offsetVec.x, offsetVec.z);
-        const nextAzimuth = baseAzimuth + orbitRef.current.yaw;
-        offsetVec.x = Math.sin(nextAzimuth) * horizRadius;
-        offsetVec.z = Math.cos(nextAzimuth) * horizRadius;
-        offsetVec.y = Math.max(0.35, offsetVec.y + orbitRef.current.pitch * 2.4);
+      if (tourRef.current.active) {
+        if (!pausedRef.current) {
+          // On paced SwiftShader (~145ms ticks), advance the pure C2 tour spline in clamped
+          // <=0.05s sub-steps matching wall-clock time so tour glides stay real-time!
+          let remaining = runtime.renderTier === 'balanced-swiftshader' ? Math.max(activeDt, rawWallDt) : activeDt;
+          let currentTour = tourRef.current;
+          while (remaining > 1e-4 && currentTour.active) {
+            const step = remaining > 0.05 ? 0.05 : remaining;
+            remaining -= step;
+            const adv = advanceGuidedTour(currentTour, step);
+            currentTour = adv.state;
+            if (adv.stopChanged) {
+              const linked = adv.activeStop.linkedPhase;
+              const synced = selectDirectorPhase(directorRef.current, linked, true);
+              directorRef.current = synced;
+              studio.setActivityState(synced.phase, synced.phaseElapsedSec);
+              if (linked === 'barge_in') {
+                studio.triggerBargeIn();
+              }
+              foleyRef.current?.triggerTourStopCue(adv.activeStop.index);
+              startTransition(() => {
+                setTourStopIndex(adv.activeStop.index);
+                setActivePhase(linked);
+                setAutoCycle(false);
+              });
+            }
+          }
+          tourRef.current = currentTour;
+        }
+
+        evaluateGuidedTourPose(tourRef.current, desiredPos, desiredTarget);
+        camPosCurrentRef.current.copy(desiredPos);
+        camTargetCurrentRef.current.copy(desiredTarget);
+        camera.position.copy(camPosCurrentRef.current);
+        camera.lookAt(camTargetCurrentRef.current);
+      } else {
+        const pose = CAMERA_POSES[presetRef.current];
+        desiredTarget.set(pose.target[0], pose.target[1], pose.target[2]);
+        offsetVec.set(
+          pose.position[0] - pose.target[0],
+          pose.position[1] - pose.target[1],
+          pose.position[2] - pose.target[2],
+        );
+
+        if (presetRef.current !== 'TOP') {
+          const horizRadius = Math.hypot(offsetVec.x, offsetVec.z);
+          const baseAzimuth = Math.atan2(offsetVec.x, offsetVec.z);
+          const nextAzimuth = baseAzimuth + orbitRef.current.yaw;
+          offsetVec.x = Math.sin(nextAzimuth) * horizRadius;
+          offsetVec.z = Math.cos(nextAzimuth) * horizRadius;
+          offsetVec.y = Math.max(0.35, offsetVec.y + orbitRef.current.pitch * 2.4);
+        }
+        offsetVec.multiplyScalar(zoomRef.current);
+        desiredPos.copy(desiredTarget).add(offsetVec);
+
+        const camAlpha = dt > 0 ? 1 - Math.exp(-10.5 * dt) : 1.0;
+        camPosCurrentRef.current.lerp(desiredPos, camAlpha);
+        camTargetCurrentRef.current.lerp(desiredTarget, camAlpha);
+        camera.position.copy(camPosCurrentRef.current);
+        camera.lookAt(camTargetCurrentRef.current);
       }
-      offsetVec.multiplyScalar(zoomRef.current);
-      desiredPos.copy(desiredTarget).add(offsetVec);
-
-      const camAlpha = dt > 0 ? 1 - Math.exp(-10.5 * dt) : 1.0;
-      camPosCurrentRef.current.lerp(desiredPos, camAlpha);
-      camTargetCurrentRef.current.lerp(desiredTarget, camAlpha);
-      camera.position.copy(camPosCurrentRef.current);
-      camera.lookAt(camTargetCurrentRef.current);
 
       const prevDirector = directorRef.current;
       const nextDirector = pausedRef.current
@@ -230,7 +367,9 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
         : advanceDirectorState(prevDirector, activeDt);
       directorRef.current = nextDirector;
       if (nextDirector.phase !== prevDirector.phase) {
-        setActivePhase(nextDirector.phase);
+        startTransition(() => {
+          setActivePhase(nextDirector.phase);
+        });
       }
       studio.setActivityState(nextDirector.phase, nextDirector.phaseElapsedSec);
 
@@ -259,6 +398,13 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
+
+      // Cancel Guided Tour gracefully as soon as the user drags manually
+      if (tourRef.current.active && Math.hypot(e.clientX - downX, e.clientY - downY) > 4) {
+        tourRef.current = cancelGuidedTour(tourRef.current);
+        setTourActive(false);
+      }
+
       orbitRef.current.yaw = Math.max(-1.05, Math.min(1.05, orbitRef.current.yaw - dx * 0.005));
       orbitRef.current.pitch = Math.max(-0.32, Math.min(0.45, orbitRef.current.pitch + dy * 0.004));
     };
@@ -291,6 +437,10 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
         return;
       }
       e.preventDefault();
+      if (tourRef.current.active) {
+        tourRef.current = cancelGuidedTour(tourRef.current);
+        setTourActive(false);
+      }
       const step = e.deltaY > 0 ? 1.09 : 0.92;
       const next = Math.max(0.62, Math.min(1.55, Math.round(zoomRef.current * step * 100) / 100));
       zoomRef.current = next;
@@ -364,6 +514,11 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
       studio.setActivityState(next.phase, next.phaseElapsedSec);
     }
     studio.triggerBargeIn();
+    foleyRef.current?.triggerBargeIn(
+      bargeInRef.current.vad_detection_ms,
+      bargeInRef.current.buffer_flush_ms,
+      bargeInRef.current.fade_out_ramp_ms,
+    );
     runtime.requestImmediateRender();
   }, [bargeInNonce]);
 
@@ -423,9 +578,68 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
   ]);
 
   const adjustZoom = (delta: number): void => {
+    stopTourGracefully();
     const next = Math.max(0.62, Math.min(1.55, Math.round((zoomRef.current + delta) * 100) / 100));
     zoomRef.current = next;
     setZoomScale(next);
+    runtimeRef.current?.requestImmediateRender();
+  };
+
+  const handleToggleSound = (): void => {
+    const foley = foleyRef.current;
+    if (!foley) return;
+    const next = foley.toggle();
+    setSoundEnabled(next);
+  };
+
+  const handleToggleGuidedTour = (): void => {
+    if (tourRef.current.active) {
+      stopTourGracefully();
+      runtimeRef.current?.requestImmediateRender();
+      return;
+    }
+    const curPos = camPosCurrentRef.current;
+    const curTarget = camTargetCurrentRef.current;
+    const started = startGuidedTour(
+      [curPos.x, curPos.y, curPos.z],
+      [curTarget.x, curTarget.y, curTarget.z],
+      0,
+    );
+    tourRef.current = started;
+    const firstStop = getGuidedTourStop(0);
+    const syncedDirector = selectDirectorPhase(directorRef.current, firstStop.linkedPhase, true);
+    directorRef.current = syncedDirector;
+    studioRef.current?.setActivityState(syncedDirector.phase, syncedDirector.phaseElapsedSec);
+    foleyRef.current?.triggerTourStopCue(0);
+    setTourActive(true);
+    setTourStopIndex(0);
+    setActivePhase(firstStop.linkedPhase);
+    setAutoCycle(false);
+    runtimeRef.current?.requestImmediateRender();
+  };
+
+  const handleJumpTourStop = (stopIndex: number): void => {
+    const curPos = camPosCurrentRef.current;
+    const curTarget = camTargetCurrentRef.current;
+    const jumped = jumpGuidedTourStop(
+      tourRef.current,
+      [curPos.x, curPos.y, curPos.z],
+      [curTarget.x, curTarget.y, curTarget.z],
+      stopIndex,
+    );
+    tourRef.current = jumped;
+    const stop = getGuidedTourStop(stopIndex);
+    const syncedDirector = selectDirectorPhase(directorRef.current, stop.linkedPhase, true);
+    directorRef.current = syncedDirector;
+    studioRef.current?.setActivityState(syncedDirector.phase, syncedDirector.phaseElapsedSec);
+    if (stop.linkedPhase === 'barge_in') {
+      studioRef.current?.triggerBargeIn();
+    }
+    foleyRef.current?.triggerTourStopCue(stop.index);
+    setTourActive(true);
+    setTourStopIndex(stop.index);
+    setActivePhase(stop.linkedPhase);
+    setAutoCycle(false);
     runtimeRef.current?.requestImmediateRender();
   };
 
@@ -448,27 +662,34 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
   };
 
   const activePhaseDescriptor = getPhaseDescriptor(activePhase);
+  const activeTourStop = getGuidedTourStop(tourStopIndex);
 
   const stateSummaryBadge = useMemo(() => {
     const lightTag =
       lighting === 'walnut'
         ? locale === 'vi'
-          ? 'GỖ ÓC CHÓ'
-          : 'WALNUT STUDIO'
+          ? 'WALNUT'
+          : 'WALNUT'
         : locale === 'vi'
-          ? 'ĐÊM OBSIDIAN'
-          : 'OBSIDIAN NIGHT';
-    const cutTag = cutaway ? (locale === 'vi' ? 'MẶT CẮT NETEQ' : 'NETEQ CUTAWAY') : cameraPreset;
+          ? 'OBSIDIAN'
+          : 'OBSIDIAN';
+    const cutTag = tourActive
+      ? `TOUR ${activeTourStop.stepCode}/04`
+      : cutaway
+        ? locale === 'vi'
+          ? 'CẮT NETEQ'
+          : 'CUTAWAY'
+        : cameraPreset;
     const modeTag = mode === 'native_s2s' ? 'S2S 255MS' : 'CASC 980MS';
     return `${lightTag} · ${cutTag} · ${modeTag}${bargeInNonce > 0 ? ` · #${bargeInNonce}` : ''}`;
-  }, [lighting, cutaway, cameraPreset, mode, bargeInNonce, locale]);
+  }, [lighting, tourActive, activeTourStop.stepCode, cutaway, cameraPreset, mode, bargeInNonce, locale]);
 
   return (
     <section className="acoustic-stage-card" aria-label="3D Broadcast Acoustic Studio">
       <div className="stage-hud-top">
         <div className="stage-hud-brand">
           <span className="stage-kicker">
-            {locale === 'vi' ? 'BUỒNG ÂM HỌC SONG CÔNG 3D' : 'ANECHOIC DUPLEX CHAMBER'}
+            {locale === 'vi' ? 'BUỒNG SONG CÔNG 3D' : 'ANECHOIC DUPLEX'}
           </span>
           <span
             className={`stage-status-pill ${bargeIn.aec_guard_healthy ? 'pill-nominal' : 'pill-fault'}`}
@@ -490,25 +711,74 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
 
           <button
             type="button"
+            className={`stage-pill-btn stage-pill-with-icon ${tourActive ? 'active-cyan' : ''}`}
+            onClick={handleToggleGuidedTour}
+            aria-pressed={tourActive}
+            data-testid="btn-guided-tour"
+            title={
+              locale === 'vi'
+                ? 'Tham quan 4 góc máy điện ảnh (kéo chuột để hủy)'
+                : '4-Stop Guided Cinematic Camera Tour (drag to exit)'
+            }
+          >
+            <TourIconSvg />
+            <span>
+              {tourActive
+                ? `Tour ${tourStopIndex + 1}/4`
+                : locale === 'vi'
+                  ? 'Tour 3D'
+                  : 'Tour'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`stage-pill-btn stage-pill-with-icon ${soundEnabled ? 'active-gold' : ''}`}
+            onClick={handleToggleSound}
+            aria-pressed={soundEnabled}
+            data-testid="btn-studio-sound"
+            title={
+              locale === 'vi'
+                ? 'Âm thanh phòng thu Web Audio thủ tục (mặc định tắt)'
+                : 'Procedural Web Audio Duplex Studio Foley (muted by default)'
+            }
+          >
+            <SoundIconSvg enabled={soundEnabled} />
+            <span>
+              {soundEnabled
+                ? locale === 'vi'
+                  ? 'Âm Thanh: BẬT'
+                  : 'Sound: ON'
+                : locale === 'vi'
+                  ? 'Âm Thanh: TẮT'
+                  : 'Sound: OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             className={`stage-pill-btn ${lighting === 'obsidian' ? 'active-cyan' : ''}`}
             onClick={onToggleLighting}
             data-testid="btn-toggle-lighting"
           >
             {lighting === 'walnut'
               ? locale === 'vi'
-                ? 'Đêm Obsidian'
-                : 'Obsidian Night'
+                ? 'Đêm'
+                : 'Obsidian'
               : locale === 'vi'
-                ? 'Phòng Walnut'
-                : 'Walnut Day'}
+                ? 'Walnut'
+                : 'Walnut'}
           </button>
 
           {CAMERA_BUTTONS.map((btn) => (
             <button
               key={btn.id}
               type="button"
-              className={`stage-pill-btn ${cameraPreset === btn.id && !cutaway ? 'active-gold' : ''}`}
-              onClick={() => onSelectCameraPreset(btn.id)}
+              className={`stage-pill-btn ${!tourActive && cameraPreset === btn.id && !cutaway ? 'active-gold' : ''}`}
+              onClick={() => {
+                stopTourGracefully();
+                onSelectCameraPreset(btn.id);
+              }}
             >
               {locale === 'vi' ? btn.vi : btn.en}
             </button>
@@ -516,16 +786,19 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
 
           <button
             type="button"
-            className={`stage-pill-btn ${cutaway ? 'active-gold' : ''}`}
-            onClick={onToggleCutaway}
+            className={`stage-pill-btn ${!tourActive && cutaway ? 'active-gold' : ''}`}
+            onClick={() => {
+              stopTourGracefully();
+              onToggleCutaway();
+            }}
             data-testid="btn-toggle-cutaway"
           >
             {cutaway
               ? locale === 'vi'
-                ? 'Đóng mặt cắt'
-                : 'Seal Cutaway'
+                ? 'Đóng cắt'
+                : 'Seal'
               : locale === 'vi'
-                ? 'Mặt cắt NetEQ'
+                ? 'Mặt cắt'
                 : 'Cutaway'}
           </button>
 
@@ -560,7 +833,10 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
             <button
               type="button"
               className="stage-icon-btn"
-              onClick={onResetView}
+              onClick={() => {
+                stopTourGracefully();
+                onResetView();
+              }}
               title={locale === 'vi' ? 'Đặt lại góc nhìn (R)' : 'Reset View (R)'}
             >
               {locale === 'vi' ? 'Gốc' : 'Reset'}
@@ -631,15 +907,59 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
           <div className="fallback-title">WEBGL2 UNAVAILABLE // DETERMINISTIC DSP TWIN ACTIVE</div>
         </div>
       ) : (
-        <div
-          ref={mountRef}
-          className="acoustic-canvas-mount"
-          title={
-            locale === 'vi'
-              ? 'Kéo để xoay 3D · Nhấp vật thể để kiểm tra · Ctrl+Cuộn để thu phóng'
-              : 'Drag to orbit · Click mic/iris/buffer to inspect · Ctrl+Scroll to zoom'
-          }
-        />
+        <div className="acoustic-viewport-wrap">
+          <div
+            ref={mountRef}
+            className="acoustic-canvas-mount"
+            title={
+              locale === 'vi'
+                ? 'Kéo để xoay 3D · Nhấp vật thể để kiểm tra · Ctrl+Cuộn để thu phóng'
+                : 'Drag to orbit · Click mic/iris/buffer to inspect · Ctrl+Scroll to zoom'
+            }
+          />
+
+          {tourActive && (
+            <div
+              className="guided-tour-caption"
+              role="status"
+              aria-live="polite"
+              data-testid="guided-tour-caption"
+            >
+              <div className="guided-tour-head">
+                <span className="guided-tour-step-pill">
+                  TOUR {activeTourStop.stepCode}/04
+                </span>
+                <strong className="guided-tour-title">
+                  {locale === 'vi' ? activeTourStop.titleVi : activeTourStop.titleEn}
+                </strong>
+                <div className="guided-tour-stops" role="group" aria-label="Tour Stops">
+                  {GUIDED_TOUR_STOPS.map((stop) => (
+                    <button
+                      key={stop.id}
+                      type="button"
+                      className={`guided-tour-dot-btn ${stop.index === tourStopIndex ? 'active' : ''}`}
+                      onClick={() => handleJumpTourStop(stop.index)}
+                      aria-label={locale === 'vi' ? stop.titleVi : stop.titleEn}
+                    >
+                      {stop.stepCode}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="guided-tour-exit-btn"
+                    onClick={stopTourGracefully}
+                    aria-label={locale === 'vi' ? 'Thoát tham quan' : 'Exit guided tour'}
+                  >
+                    {locale === 'vi' ? 'Thoát' : 'Exit'}
+                  </button>
+                </div>
+              </div>
+              <p className="guided-tour-copy">
+                {locale === 'vi' ? activeTourStop.captionVi : activeTourStop.captionEn}
+              </p>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="stage-hud-bottom">
@@ -703,20 +1023,6 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
             onClick={onToggleOpusFec}
           >
             {opusFecEnabled ? 'Opus FEC: ON' : 'Opus FEC: OFF'}
-          </button>
-
-          <button
-            type="button"
-            className={`stage-pill-btn ${audioEnabled ? 'active-gold' : ''}`}
-            onClick={onToggleAudio}
-          >
-            {audioEnabled
-              ? locale === 'vi'
-                ? 'Âm thanh: BẬT'
-                : 'Synth: LIVE'
-              : locale === 'vi'
-                ? 'Âm thanh: TẮT'
-                : 'Synth: MUTE'}
           </button>
         </div>
       </div>

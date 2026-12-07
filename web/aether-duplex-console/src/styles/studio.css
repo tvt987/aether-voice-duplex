@@ -1295,6 +1295,15 @@ body {
   min-width: 0;
 }
 
+.acoustic-viewport-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .acoustic-canvas-mount {
   position: relative;
   flex: 1 1 auto;
@@ -1302,6 +1311,101 @@ body {
   height: 618px;
   min-height: 580px;
   cursor: grab;
+}
+
+/* Wave 19F 4-Stop Guided Tour Overlay (Zero blur compositor cost, crisp architectural panel) */
+.guided-tour-caption {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 6;
+  width: min(460px, calc(100% - 24px));
+  background: rgba(18, 13, 10, 0.94);
+  border: 1px solid rgba(47, 214, 244, 0.52);
+  border-left: 3px solid var(--cyan-uplink);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.guided-tour-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.guided-tour-step-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cyan-uplink);
+  border: 1px solid rgba(47, 214, 244, 0.45);
+  background: rgba(47, 214, 244, 0.14);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.guided-tour-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber-downlink);
+  letter-spacing: 0.02em;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.guided-tour-stops {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.guided-tour-dot-btn,
+.guided-tour-exit-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: rgba(24, 18, 14, 0.95);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
+.guided-tour-dot-btn:hover,
+.guided-tour-exit-btn:hover {
+  border-color: var(--amber-downlink);
+  color: var(--text-primary);
+}
+
+.guided-tour-dot-btn.active {
+  border-color: var(--cyan-uplink);
+  background: rgba(47, 214, 244, 0.22);
+  color: var(--cyan-uplink);
+}
+
+.guided-tour-exit-btn {
+  margin-left: 2px;
+  border-color: rgba(233, 180, 92, 0.55);
+  color: var(--amber-downlink);
+}
+
+.guided-tour-copy {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
 .acoustic-canvas-mount:active {
@@ -1373,8 +1477,20 @@ body {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.03em;
-  padding: 4px 8px;
+  padding: 4px 7px;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.stage-pill-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stage-pill-svg {
+  flex-shrink: 0;
+  display: block;
 }
 
 .stage-pill-btn:hover,
