@@ -37,6 +37,7 @@ import {
   type StudioGainNodeLike,
   type StudioOscillatorLike,
 } from './studioVoiceAudioFoley';
+import { computeAnechoicStudioCutaway } from '../scene/buildAcousticStudio';
 
 const EMOJI_OR_DINGBAT_RX = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
@@ -489,5 +490,35 @@ describe('Wave 19F — Opt-In Procedural Web Audio Duplex Studio Foley', () => {
       foley.disable();
       foley.dispose();
     }).not.toThrow();
+  });
+
+  it('computes Wave 22 360° directional anechoic room cutaway and unlocks unrestricted spherical orbit + pan + pinch', () => {
+    const hero = computeAnechoicStudioCutaway(0.35, 2.38, 7.65);
+    expect(hero.showBackWall).toBe(true);
+    expect(hero.showLeftWall).toBe(true);
+    expect(hero.showRightWall).toBe(true);
+    expect(hero.showCeiling).toBe(true);
+
+    const rear = computeAnechoicStudioCutaway(0.0, 2.4, -7.2);
+    expect(rear.showBackWall).toBe(false);
+    expect(rear.showCeiling).toBe(false);
+
+    const east = computeAnechoicStudioCutaway(7.5, 2.4, 0.2);
+    expect(east.showRightWall).toBe(false);
+    expect(east.showLeftWall).toBe(true);
+
+    const west = computeAnechoicStudioCutaway(-7.5, 2.4, 0.2);
+    expect(west.showLeftWall).toBe(false);
+    expect(west.showRightWall).toBe(true);
+
+    const top = computeAnechoicStudioCutaway(0.02, 9.4, 1.6);
+    expect(top.showCeiling).toBe(false);
+    expect(top.showBackWall).toBe(true);
+
+    expect(stageSrc).toContain('new THREE.Spherical()');
+    expect(stageSrc).toContain('applyCameraCutaway');
+    expect(stageSrc).toContain('setPointerCapture');
+    expect(stageSrc).toContain('contextmenu');
+    expect(stageSrc).not.toContain('Math.max(-1.05, Math.min(1.05');
   });
 });

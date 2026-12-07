@@ -167,7 +167,8 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
     createInitialDirectorState('human_speaks', true),
   );
   const tourRef = useRef<GuidedTourState>(createIdleTourState());
-  const orbitRef = useRef({ yaw: 0, pitch: 0 });
+  const orbitRef = useRef({ thetaOffset: 0, phiOffset: 0 });
+  const panRef = useRef(new THREE.Vector3(0, 0, 0));
   const zoomRef = useRef<number>(1.0);
   zoomRef.current = zoomScale;
 
@@ -215,7 +216,8 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
 
   useEffect(() => {
     presetRef.current = cameraPreset;
-    orbitRef.current = { yaw: 0, pitch: 0 };
+    orbitRef.current = { thetaOffset: 0, phiOffset: 0 };
+    panRef.current.set(0, 0, 0);
     if (tourRef.current.active) {
       tourRef.current = cancelGuidedTour(tourRef.current);
       setTourActive(false);
@@ -232,7 +234,8 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
   useEffect(() => {
     if (resetSeq > 0) {
       stopTourGracefully();
-      orbitRef.current = { yaw: 0, pitch: 0 };
+      orbitRef.current = { thetaOffset: 0, phiOffset: 0 };
+      panRef.current.set(0, 0, 0);
       setZoomScale(1.0);
       zoomRef.current = 1.0;
       const pose = CAMERA_POSES.HERO;
@@ -288,7 +291,13 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
     const desiredPos = new THREE.Vector3();
     const desiredTarget = new THREE.Vector3();
     const offsetVec = new THREE.Vector3();
+    const orbitSph = new THREE.Spherical();
+    const panRight = new THREE.Vector3();
+    const panForward = new THREE.Vector3();
+    const camForward = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0, 1, 0);
     let lastTourWallMs = performance.now();
+    let dragMode: 'none' | 'orbit' | 'pan' = 'none';
 
     runtime.start((dt, elapsedSec) => {
       const nowWallMs = performance.now();
@@ -336,30 +345,37 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
         camera.lookAt(camTargetCurrentRef.current);
       } else {
         const pose = CAMERA_POSES[presetRef.current];
-        desiredTarget.set(pose.target[0], pose.target[1], pose.target[2]);
+        desiredTarget.set(
+          pose.target[0] + panRef.current.x,
+          pose.target[1] + panRef.current.y,
+          pose.target[2] + panRef.current.z,
+        );
         offsetVec.set(
           pose.position[0] - pose.target[0],
           pose.position[1] - pose.target[1],
           pose.position[2] - pose.target[2],
         );
 
-        if (presetRef.current !== 'TOP') {
-          const horizRadius = Math.hypot(offsetVec.x, offsetVec.z);
-          const baseAzimuth = Math.atan2(offsetVec.x, offsetVec.z);
-          const nextAzimuth = baseAzimuth + orbitRef.current.yaw;
-          offsetVec.x = Math.sin(nextAzimuth) * horizRadius;
-          offsetVec.z = Math.cos(nextAzimuth) * horizRadius;
-          offsetVec.y = Math.max(0.35, offsetVec.y + orbitRef.current.pitch * 2.4);
-        }
-        offsetVec.multiplyScalar(zoomRef.current);
-        desiredPos.copy(desiredTarget).add(offsetVec);
+        // Unrestricted 360° spherical orbit across every preset (including TOP)
+        orbitSph.setFromVector3(offsetVec);
+        orbitSph.theta += orbitRef.current.thetaOffset;
+        orbitSph.phi = Math.max(0.1, Math.min(1.48, orbitSph.phi + orbitRef.current.phiOffset));
+        orbitSph.radius = Math.max(2.1, Math.min(14.5, orbitSph.radius * zoomRef.current));
+        offsetVec.setFromSpherical(orbitSph);
 
-        const camAlpha = dt > 0 ? 1 - Math.exp(-10.5 * dt) : 1.0;
+        desiredPos.copy(desiredTarget).add(offsetVec);
+        desiredPos.y = Math.max(0.42, desiredPos.y);
+
+        const dampRate = dragMode !== 'none' ? 14.5 : 9.8;
+        const camAlpha = dt > 0 ? 1 - Math.exp(-dampRate * dt) : 1.0;
         camPosCurrentRef.current.lerp(desiredPos, camAlpha);
         camTargetCurrentRef.current.lerp(desiredTarget, camAlpha);
         camera.position.copy(camPosCurrentRef.current);
         camera.lookAt(camTargetCurrentRef.current);
       }
+
+      // Wave 22 Directional 360° Anechoic Studio Cutaway (zero wall or ceiling cloud occlusion!)
+      studio.applyCameraCutaway(camera.position.x, camera.position.y, camera.position.z);
 
       const prevDirector = directorRef.current;
       const nextDirector = pausedRef.current
@@ -377,23 +393,69 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
     });
 
     const canvas = runtime.renderer.domElement;
-    let dragging = false;
+    canvas.style.touchAction = 'none';
+    canvas.style.userSelect = 'none';
+    canvas.style.cursor = 'grab';
+    let activePointerId: number | null = null;
+    const activeTouches = new Map<number, { x: number; y: number }>();
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1.0;
     let downX = 0;
     let downY = 0;
     let lastX = 0;
     let lastY = 0;
 
     const onPointerDown = (e: PointerEvent): void => {
-      if (e.button !== 0) return;
-      dragging = true;
+      if (e.pointerType === 'touch') {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 2) {
+          const pts = Array.from(activeTouches.values());
+          pinchStartDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+          pinchStartZoom = zoomRef.current;
+          dragMode = 'none';
+          activePointerId = null;
+          return;
+        }
+      }
+
+      const isPan = e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey);
+      if (!isPan && e.button !== 0) return;
+
+      dragMode = isPan ? 'pan' : 'orbit';
+      activePointerId = e.pointerId;
       downX = e.clientX;
       downY = e.clientY;
       lastX = e.clientX;
       lastY = e.clientY;
+      canvas.style.cursor = 'grabbing';
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic pointer events
+      }
     };
 
     const onPointerMove = (e: PointerEvent): void => {
-      if (!dragging) return;
+      if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 2) {
+          const pts = Array.from(activeTouches.values());
+          const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+          if (tourRef.current.active) {
+            tourRef.current = cancelGuidedTour(tourRef.current);
+            setTourActive(false);
+          }
+          const next = Math.max(
+            0.55,
+            Math.min(1.65, Math.round(pinchStartZoom * (pinchStartDist / dist) * 100) / 100),
+          );
+          zoomRef.current = next;
+          setZoomScale(next);
+          return;
+        }
+      }
+
+      if (dragMode === 'none' || (activePointerId !== null && e.pointerId !== activePointerId)) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
@@ -405,13 +467,41 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
         setTourActive(false);
       }
 
-      orbitRef.current.yaw = Math.max(-1.05, Math.min(1.05, orbitRef.current.yaw - dx * 0.005));
-      orbitRef.current.pitch = Math.max(-0.32, Math.min(0.45, orbitRef.current.pitch + dy * 0.004));
+      if (dragMode === 'orbit') {
+        orbitRef.current.thetaOffset -= dx * 0.0068;
+        orbitRef.current.phiOffset = Math.max(
+          -1.15,
+          Math.min(0.85, orbitRef.current.phiOffset - dy * 0.0052),
+        );
+      } else if (dragMode === 'pan') {
+        const panScale = 0.0085 * zoomRef.current;
+        camera.getWorldDirection(camForward);
+        panRight.crossVectors(camForward, worldUp).normalize();
+        panForward.crossVectors(worldUp, panRight).normalize();
+        panRef.current.addScaledVector(panRight, -dx * panScale);
+        panRef.current.addScaledVector(panForward, dy * panScale * 0.85);
+        panRef.current.x = Math.max(-4.2, Math.min(4.2, panRef.current.x));
+        panRef.current.y = Math.max(-0.55, Math.min(2.1, panRef.current.y + dy * panScale * 0.25));
+        panRef.current.z = Math.max(-3.0, Math.min(3.6, panRef.current.z));
+      }
     };
 
     const onPointerUp = (e: PointerEvent): void => {
-      if (!dragging) return;
-      dragging = false;
+      activeTouches.delete(e.pointerId);
+      if (canvas.hasPointerCapture?.(e.pointerId)) {
+        try {
+          canvas.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignore if already released
+        }
+      }
+      const prevMode = dragMode;
+      if (activePointerId === e.pointerId || activeTouches.size === 0) {
+        dragMode = 'none';
+        activePointerId = null;
+        canvas.style.cursor = 'grab';
+      }
+      if (prevMode !== 'orbit') return;
       const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (moved <= 6) {
         const rect = canvas.getBoundingClientRect();
@@ -432,6 +522,17 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
       }
     };
 
+    const onPointerCancel = (e: PointerEvent): void => {
+      activeTouches.delete(e.pointerId);
+      dragMode = 'none';
+      activePointerId = null;
+      canvas.style.cursor = 'grab';
+    };
+
+    const onContextMenu = (e: MouseEvent): void => {
+      e.preventDefault();
+    };
+
     const onWheel = (e: WheelEvent): void => {
       if (!(e.ctrlKey || e.metaKey || e.altKey)) {
         return;
@@ -442,7 +543,7 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
         setTourActive(false);
       }
       const step = e.deltaY > 0 ? 1.09 : 0.92;
-      const next = Math.max(0.62, Math.min(1.55, Math.round(zoomRef.current * step * 100) / 100));
+      const next = Math.max(0.55, Math.min(1.65, Math.round(zoomRef.current * step * 100) / 100));
       zoomRef.current = next;
       setZoomScale(next);
       runtime.requestImmediateRender();
@@ -451,6 +552,8 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    canvas.addEventListener('contextmenu', onContextMenu);
     canvas.addEventListener('wheel', onWheel, { passive: false });
 
     runtime.requestImmediateRender();
@@ -460,6 +563,8 @@ export const AcousticStudioStage: React.FC<AcousticStudioStageProps> = ({
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      canvas.removeEventListener('contextmenu', onContextMenu);
       canvas.removeEventListener('wheel', onWheel);
       studio.dispose();
       runtime.dispose();

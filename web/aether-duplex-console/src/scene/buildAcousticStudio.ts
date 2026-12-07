@@ -106,10 +106,37 @@ const LIGHTING_PROFILES = {
   },
 } as const;
 
+export interface AnechoicStudioCutaway {
+  readonly showBackWall: boolean;
+  readonly showLeftWall: boolean;
+  readonly showRightWall: boolean;
+  readonly showCeiling: boolean;
+}
+
+/**
+ * Wave 22 Directional 360° Anechoic Studio Cutaway:
+ * Peels away near-side walnut QRD diffuser walls, anechoic foam-wedge flank walls,
+ * and overhead ceiling clouds + LED softboxes whenever the camera orbits behind,
+ * beside, or above the duplex studio while keeping far-side architecture visible.
+ */
+export function computeAnechoicStudioCutaway(
+  camX: number,
+  camY: number,
+  camZ: number,
+): AnechoicStudioCutaway {
+  return {
+    showBackWall: camZ > -2.55,
+    showLeftWall: camX > -4.65,
+    showRightWall: camX < 4.65,
+    showCeiling: camY < 4.45 && camZ > -2.85 && Math.abs(camX) < 5.2,
+  };
+}
+
 export interface AcousticStudioController {
   readonly pickables: THREE.Object3D[];
   applyState(state: StudioSceneState): void;
   setActivityState(phase: DuplexActivityPhaseId, phaseElapsedSec: number): void;
+  applyCameraCutaway(camX: number, camY: number, camZ: number): AnechoicStudioCutaway;
   triggerBargeIn(): void;
   pick(raycaster: THREE.Raycaster): StudioPickId;
   update(dt: number, elapsed: number): void;
@@ -329,7 +356,7 @@ export function populateAcousticStudio(
   scene.fog = new THREE.Fog(LIGHTING_PROFILES.walnut.fog, 15, 30);
 
   // ---------------------------------------------------------------------------
-  // Architectural anechoic room: oak floor, QRD walnut diffuser wall, foam wedges
+  // Architectural anechoic room split into 4 directional cutaway wings (Back / Left / Right / Ceiling)
   // ---------------------------------------------------------------------------
   const floorGeo = track(new THREE.PlaneGeometry(16, 13));
   floorGeo.rotateX(-Math.PI / 2);
@@ -337,12 +364,22 @@ export function populateAcousticStudio(
   floor.position.set(0, 0, 0.4);
   root.add(floor);
 
+  const backWallGroup = new THREE.Group();
+  backWallGroup.name = 'studio-back-qrd-wall-wing';
+  const leftWallGroup = new THREE.Group();
+  leftWallGroup.name = 'studio-left-foam-wall-wing';
+  const rightWallGroup = new THREE.Group();
+  rightWallGroup.name = 'studio-right-foam-wall-wing';
+  const ceilingGroup = new THREE.Group();
+  ceilingGroup.name = 'studio-ceiling-clouds-wing';
+  root.add(backWallGroup, leftWallGroup, rightWallGroup, ceilingGroup);
+
   const backingGeo = track(new THREE.PlaneGeometry(16, 5.2));
   const backWall = shadowed(new THREE.Mesh(backingGeo, matWalnutDark), false, true);
   backWall.position.set(0, 2.6, -3.55);
-  root.add(backWall);
+  backWallGroup.add(backWall);
 
-  // QRD (prime 7) quadratic-residue diffuser wells: 1 InstancedMesh
+  // QRD (prime 7) quadratic-residue diffuser wells: 1 InstancedMesh inside backWallGroup
   const wellCount = 62;
   const wellGeo = track(new THREE.BoxGeometry(1, 1, 1));
   const wells = shadowed(new THREE.InstancedMesh(wellGeo, matWalnut, wellCount), false, true);
@@ -359,7 +396,7 @@ export function populateAcousticStudio(
     wells.setMatrixAt(i, m4);
   }
   wells.instanceMatrix.needsUpdate = true;
-  root.add(wells);
+  backWallGroup.add(wells);
 
   const frameGeo = track(
     mergeGeometries([
@@ -368,41 +405,43 @@ export function populateAcousticStudio(
     ]) as THREE.BufferGeometry,
   );
   const frame = shadowed(new THREE.Mesh(frameGeo, matWalnutDark), false, true);
-  root.add(frame);
+  backWallGroup.add(frame);
 
-  // Side-wall anechoic foam wedges (1 InstancedMesh, both walls)
+  // Side-wall anechoic foam wedges split cleanly into Left & Right directional cutaway wings
   const wedgeGeo = track(new THREE.ConeGeometry(0.2, 0.34, 4, 1));
   wedgeGeo.rotateY(Math.PI / 4);
   const wedgeRows = 11;
   const wedgeCols = 12;
-  const wedges = shadowed(new THREE.InstancedMesh(wedgeGeo, matFoam, wedgeRows * wedgeCols * 2), false, true);
-  let wi = 0;
-  for (const side of [-1, 1]) {
+  const wedgesPerSide = wedgeRows * wedgeCols;
+  const leftWedges = shadowed(new THREE.InstancedMesh(wedgeGeo, matFoam, wedgesPerSide), false, true);
+  const rightWedges = shadowed(new THREE.InstancedMesh(wedgeGeo, matFoam, wedgesPerSide), false, true);
+  const zAxis = new THREE.Vector3(0, 0, 1);
+  for (const side of [-1, 1] as const) {
+    const targetInst = side < 0 ? leftWedges : rightWedges;
+    let wi = 0;
     for (let r = 0; r < wedgeRows; r++) {
       for (let c = 0; c < wedgeCols; c++) {
         const z = -3.2 + c * 0.56;
         const y = 0.35 + r * 0.4;
         p3.set(side * 5.55, y, z);
-        q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), side * Math.PI * 0.5);
+        q.setFromAxisAngle(zAxis, side * Math.PI * 0.5);
         const tilt = (r + c) % 2 === 0 ? 1 : 0.86;
         s3.set(1.4, tilt, 1.4);
         m4.compose(p3, q, s3);
-        wedges.setMatrixAt(wi++, m4);
+        targetInst.setMatrixAt(wi++, m4);
       }
     }
+    targetInst.instanceMatrix.needsUpdate = true;
   }
-  wedges.instanceMatrix.needsUpdate = true;
-  root.add(wedges);
+  leftWallGroup.add(leftWedges);
+  rightWallGroup.add(rightWedges);
 
-  const sideBackGeo = track(
-    mergeGeometries([
-      new THREE.PlaneGeometry(7.2, 5.2).rotateY(Math.PI / 2).translate(-5.75, 2.6, -0.1),
-      new THREE.PlaneGeometry(7.2, 5.2).rotateY(-Math.PI / 2).translate(5.75, 2.6, -0.1),
-    ]) as THREE.BufferGeometry,
-  );
-  root.add(shadowed(new THREE.Mesh(sideBackGeo, matWalnutDark), false, true));
+  const leftSideBackGeo = track(new THREE.PlaneGeometry(7.2, 5.2).rotateY(Math.PI / 2).translate(-5.75, 2.6, -0.1));
+  const rightSideBackGeo = track(new THREE.PlaneGeometry(7.2, 5.2).rotateY(-Math.PI / 2).translate(5.75, 2.6, -0.1));
+  leftWallGroup.add(shadowed(new THREE.Mesh(leftSideBackGeo, matWalnutDark), false, true));
+  rightWallGroup.add(shadowed(new THREE.Mesh(rightSideBackGeo, matWalnutDark), false, true));
 
-  // Ceiling clouds + linear LED softbox strips
+  // Ceiling clouds + linear LED softbox strips in ceilingGroup; rear floor accent LED in backWallGroup
   const ceilingGeo = track(
     mergeGeometries([
       new THREE.BoxGeometry(3.4, 0.16, 2.2).translate(-3.6, 4.82, -0.6),
@@ -410,16 +449,18 @@ export function populateAcousticStudio(
       new THREE.BoxGeometry(3.4, 0.16, 2.2).translate(3.6, 4.82, -0.6),
     ]) as THREE.BufferGeometry,
   );
-  root.add(new THREE.Mesh(ceilingGeo, matWalnutDark));
-  const ledGeo = track(
+  ceilingGroup.add(new THREE.Mesh(ceilingGeo, matWalnutDark));
+  const ceilingLedGeo = track(
     mergeGeometries([
       new THREE.BoxGeometry(3.0, 0.03, 0.08).translate(-3.6, 4.72, 0.35),
       new THREE.BoxGeometry(3.0, 0.03, 0.08).translate(0, 4.8, 0.35),
       new THREE.BoxGeometry(3.0, 0.03, 0.08).translate(3.6, 4.72, 0.35),
-      new THREE.BoxGeometry(10.8, 0.04, 0.05).translate(0, 0.31, -3.0),
     ]) as THREE.BufferGeometry,
   );
-  root.add(new THREE.Mesh(ledGeo, matLed));
+  ceilingGroup.add(new THREE.Mesh(ceilingLedGeo, matLed));
+
+  const rearFloorLedGeo = track(new THREE.BoxGeometry(10.8, 0.04, 0.05).translate(0, 0.31, -3.0));
+  backWallGroup.add(new THREE.Mesh(rearFloorLedGeo, matLed));
 
   // ---------------------------------------------------------------------------
   // Brushed-metal mixing console deck + NetEQ jitter-buffer cutaway capsule
@@ -916,6 +957,15 @@ export function populateAcousticStudio(
     activityPhaseElapsedSec = phaseElapsedSec;
   };
 
+  const applyCameraCutaway = (camX: number, camY: number, camZ: number): AnechoicStudioCutaway => {
+    const cut = computeAnechoicStudioCutaway(camX, camY, camZ);
+    backWallGroup.visible = cut.showBackWall;
+    leftWallGroup.visible = cut.showLeftWall;
+    rightWallGroup.visible = cut.showRightWall;
+    ceilingGroup.visible = cut.showCeiling;
+    return cut;
+  };
+
   const triggerBargeIn = (): void => {
     bargeAge = 0;
   };
@@ -1062,6 +1112,7 @@ export function populateAcousticStudio(
     pickables,
     applyState,
     setActivityState,
+    applyCameraCutaway,
     triggerBargeIn,
     pick,
     update,
